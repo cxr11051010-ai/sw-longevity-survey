@@ -32,21 +32,31 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      # 不用 android-actions/setup-android：它依赖 Google 已下架的 legacy "tools" 包，
+      # 会报 `Failed to find package 'tools'`。这里自己装 cmdline-tools，可控且稳定。
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Cache Gradle
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('app/android/**/*.gradle*') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-
-
-      - name: Accept Android SDK licenses
-        run: yes | sdkmanager --licenses || true
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          SDK="$HOME/android-sdk"
+          mkdir -p "$SDK/cmdline-tools"
+          echo ">>> 下载 Android 命令行工具"
+          curl -sSL -o /tmp/clt.zip \
+            https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          rm -rf /tmp/clt && mkdir -p /tmp/clt
+          unzip -q /tmp/clt.zip -d /tmp/clt
+          rm -rf "$SDK/cmdline-tools/latest"
+          mv /tmp/clt/cmdline-tools "$SDK/cmdline-tools/latest"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          echo ">>> 接受许可并安装 SDK 组件"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" --install \
+            "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          echo ">>> 安装完成"
+          ls "$SDK"
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund --legacy-peer-deps
@@ -62,6 +72,16 @@ jobs:
       - name: Add Android platform
         run: npx cap add android
 
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('app/package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
       - name: Sync Capacitor
         run: npx cap sync
 
@@ -69,7 +89,13 @@ jobs:
         working-directory: ./app/android
         run: |
           chmod +x ./gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Show APK info
+        working-directory: ${{ github.workspace }}
+        run: |
+          ls -lh app/android/app/build/outputs/apk/debug/
+          echo "APK 大小: $(du -h app/android/app/build/outputs/apk/debug/app-debug.apk | cut -f1)"
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4

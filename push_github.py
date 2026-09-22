@@ -15,12 +15,15 @@ import re
 import ssl
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 
 PG = r"C:\Users\taozh\.workbuddy\binaries\PortableGit\versions\1.2.0"
 GIT = os.path.join(PG, "mingw64", "bin", "git.exe")
 GIT_EXEC = os.path.join(PG, "mingw64", "bin")
+# git 走系统代理（环境变量里的 58457 对 github.com 返回 CONNECT 502）
+GIT_PROXY = "http://127.0.0.1:7890"
 REPO = "cxr11051010-ai/sw-longevity-survey"
 WORK = r"C:\Users\taozh\WorkBuddy\2026-09-21-22-34-32"
 REPORT = os.path.join(WORK, "push_report.txt")
@@ -105,18 +108,37 @@ def main():
     env["GIT_CONFIG_COUNT"] = "1"
     env["GIT_CONFIG_KEY_0"] = "http.extraheader"
     env["GIT_CONFIG_VALUE_0"] = "Authorization: Basic " + auth
+    # 强制 git 走能连通 github.com 的代理，覆盖环境变量里的默认代理
+    for k in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
+        env[k] = GIT_PROXY
+    env["NO_PROXY"] = ""
+    env["no_proxy"] = ""
     env.pop("GH_TOKEN", None)
+    say("  （git 代理: %s）" % GIT_PROXY)
+
+    RETRYABLE = ("CONNECT", "502", "504", "timed out", "Could not resolve", "Connection reset", "early EOF")
 
     def run(args, label):
-        p = subprocess.run([GIT] + args, cwd=WORK, env=env,
-                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300)
-        out = p.stdout.decode("utf-8", "replace").strip()
-        # 万一 git 回显了带凭据的 URL，做一次脱敏
-        out = re.sub(r"https://[^@\s]*@github\.com", "https://github.com", out)
-        say("  $ git %s  → exit=%d" % (" ".join(args), p.returncode))
-        if out:
-            say("    " + out.replace("\n", "\n    "))
-        return p.returncode
+        last = 0
+        for attempt in range(1, 4):
+            p = subprocess.run([GIT] + args, cwd=WORK, env=env,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600)
+            out = p.stdout.decode("utf-8", "replace").strip()
+            # 万一 git 回显了带凭据的 URL，做一次脱敏
+            out = re.sub(r"https://[^@\s]*@github\.com", "https://github.com", out)
+            last = p.returncode
+            say("  $ git %s  → exit=%d%s" % (" ".join(args), p.returncode,
+                                            "" if attempt == 1 else "  (第 %d 次尝试)" % attempt))
+            if out:
+                say("    " + out.replace("\n", "\n    "))
+            if p.returncode == 0:
+                return 0
+            if not any(t in out for t in RETRYABLE):
+                return p.returncode
+            if attempt < 3:
+                say("    → 网络类错误，2 秒后重试")
+                time.sleep(2)
+        return last
 
     rc = run(["push", "--set-upstream", "origin", "main"], "push")
     if rc != 0:

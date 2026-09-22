@@ -53,3 +53,12 @@ final_test_*.txt
 gh_repo.txt
 gh_user.txt
 push_report.txt
+build_report.txt
+runs.txt
+dispatch.txt
+wf_check.txt
+probe.txt
+dlprobe.txt
+job_log.txt
+apk/
+.gh_token
