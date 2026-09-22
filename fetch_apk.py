@@ -2,7 +2,17 @@
 
 凭据从环境变量 GH_TOKEN 读取。
 
-用法：python fetch_apk.py
+用法：
+  python fetch_apk.py              # 只认与本地 HEAD 同一个提交的构建
+  python fetch_apk.py --sha <sha>  # 指定要等的提交（短 sha 也行）
+  python fetch_apk.py --any        # 关闭校验，认最近一次运行（旧行为）
+
+为什么要校验提交：
+  脚本原先直接取「最近一次运行」，一旦推送没触发工作流，
+  它会拿到上一次的旧运行并**把旧 APK 当新包下载回来**，
+  表面成功、实际交付了错版本的包。现在默认要求
+  head_sha == 本地 HEAD（含短 sha 前缀匹配），不匹配就继续等。
+
 产物：apk/app-debug.apk（解压后）、build_report.txt（过程报告）
 """
 import base64
@@ -10,6 +20,7 @@ import io
 import json
 import os
 import ssl
+import subprocess
 import sys
 import time
 import urllib.error
@@ -23,8 +34,22 @@ REPORT = os.path.join(WORK, "build_report.txt")
 # api.github.com 走这个；github.com / objects 走系统代理
 PROXY_API = "http://127.0.0.1:58457"
 PROXY_SYS = "http://127.0.0.1:7890"
+PG = r"C:\Users\taozh\.workbuddy\binaries\PortableGit\versions\1.2.0"
+GIT = os.path.join(PG, "mingw64", "bin", "git.exe")
 
 LINES = []
+
+
+def local_head():
+    """本地 HEAD 的 sha；取不到则返回空串（此时退化为 --any 行为）。"""
+    try:
+        env = os.environ.copy()
+        env["GIT_EXEC_PATH"] = os.path.join(PG, "mingw64", "bin")
+        p = subprocess.run([GIT, "-C", WORK, "rev-parse", "HEAD"], env=env,
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30)
+        return p.stdout.decode().strip()
+    except Exception:
+        return ""
 
 
 def say(s=""):
@@ -116,11 +141,27 @@ def main():
         say("缺少 GH_TOKEN")
         return 2
 
+    # 目标提交：--sha 指定 > 本地 HEAD；--any 关闭校验
+    want = ""
+    if "--any" not in sys.argv:
+        if "--sha" in sys.argv:
+            i = sys.argv.index("--sha")
+            if i + 1 < len(sys.argv):
+                want = sys.argv[i + 1].strip()
+        else:
+            want = local_head()
+
     say("=== 等待构建完成 ===")
+    if want:
+        say("  目标提交: %s（只接受这个提交的构建，避免下载到旧包）" % want[:10])
+    else:
+        say("  [警告] 未确定目标提交，将接受最近一次运行（可能不是本次改动）")
+
     run = None
+    seen = []
     deadline = time.time() + 30 * 60
     while time.time() < deadline:
-        st, d = api("/repos/%s/actions/runs?per_page=5" % REPO, token)
+        st, d = api("/repos/%s/actions/runs?per_page=10" % REPO, token)
         if st != 200:
             say("  查询失败 HTTP %s : %s" % (st, d))
             return 3
@@ -128,11 +169,30 @@ def main():
         if not runs:
             say("  尚无运行记录，等待中…")
         else:
-            r = runs[0]
-            say("  运行 #%s  %s  status=%s  conclusion=%s" % (r["run_number"], r["name"], r["status"], r["conclusion"]))
-            if r["status"] == "completed":
-                run = r
+            for r in runs:
+                line = "  #%s %s sha=%s status=%s conclusion=%s" % (
+                    r["run_number"], r["name"], r["head_sha"][:10],
+                    r["status"], r["conclusion"])
+                if line not in seen:
+                    seen.append(line)
+                    say(line)
+                if r["status"] == "completed" and r["conclusion"] != "success":
+                    # 失败也值得记一笔，但不作为目标
+                    pass
+            cand = None
+            for r in runs:
+                if want and not r["head_sha"].startswith(want):
+                    continue
+                cand = r
                 break
+            if cand is None:
+                say("  尚未出现目标提交的构建，等待中…（已出现的：%s）"
+                    % ", ".join(sorted({r["head_sha"][:7] for r in runs})))
+            elif cand["status"] == "completed":
+                run = cand
+                break
+            else:
+                say("  目标构建 #%s 进行中…" % cand["run_number"])
         time.sleep(20)
 
     if not run:

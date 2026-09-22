@@ -4,11 +4,12 @@
  * 为什么需要这个脚本？
  *   app/android/ 不进仓库（见 .gitignore），CI 每次用
  *   `npx cap add android` 从模板重新生成。Capacitor 模板默认
- *   只声明 INTERNET 权限，而 HTML5 navigator.geolocation 在
- *   WebView 里必须由 App 声明 ACCESS_FINE/COARSE_LOCATION，
- *   Capacitor 的 BridgeWebChromeClient 才会去申请运行时权限、
- *   才会弹出「允许获取此设备的位置信息」系统弹窗。
- *   少了这两条权限 → 定位静默失败、且永远不会弹授权框。
+ *   只声明 INTERNET 权限，而 WebView 里这些能力都必须由 App
+ *   显式声明权限，Capacitor 的 BridgeWebChromeClient 才会去申请
+ *   运行时权限、才会弹系统弹窗：
+ *     · navigator.geolocation      → ACCESS_FINE/COARSE_LOCATION
+ *     · getUserMedia({audio:true}) → MODIFY_AUDIO_SETTINGS / RECORD_AUDIO
+ *   少声明 → 静默失败：既不弹授权框，也拿不到位置/录不到音。
  *
  * 除了权限，顺带把版本号写进 build.gradle（模板固定 1 / "1.0"）。
  *
@@ -35,6 +36,21 @@ const LOCATION_PERMISSIONS = [
   'ACCESS_FINE_LOCATION',
 ];
 
+/* WebView 里的 getUserMedia / MediaRecorder 需要这些声明：
+   Capacitor 的 BridgeWebChromeClient.onPermissionRequest() 收到
+   android.webkit.resource.AUDIO_CAPTURE 时会去申请
+   MODIFY_AUDIO_SETTINGS + RECORD_AUDIO；若清单里没声明，
+   registerForActivityResult 会立刻回调 false → request.deny()
+   → getUserMedia 抛 NotAllowedError：不弹框、也录不到音。
+   与定位权限是同一类坑（见 media.js 的 Recorder）。 */
+const AUDIO_PERMISSIONS = [
+  'MODIFY_AUDIO_SETTINGS', // normal 权限，安装即授予
+  'RECORD_AUDIO',          // dangerous 权限，首次录音时弹框
+];
+
+// 权限探测顺序（影响插入到清单里的先后，仅此而已）
+const PERMISSIONS = LOCATION_PERMISSIONS.concat(AUDIO_PERMISSIONS);
+
 let fail = 0;
 const log = (ok, msg) => {
   console.log(`${ok ? '  ✓' : '  ✗'} ${msg}`);
@@ -49,47 +65,55 @@ function main() {
     process.exit(2);
   }
 
-  /* ---------- 1. AndroidManifest.xml：定位权限 ---------- */
-  console.log('=== 1. AndroidManifest.xml 定位权限 ===');
+  /* ---------- 1. AndroidManifest.xml：运行时权限 ---------- */
+  console.log('=== 1. AndroidManifest.xml 运行时权限 ===');
   if (!fs.existsSync(MANIFEST)) {
     log(false, 'AndroidManifest.xml 不存在: ' + MANIFEST);
   } else {
     let xml = fs.readFileSync(MANIFEST, 'utf8');
-    const missing = LOCATION_PERMISSIONS.filter(
+    const missing = PERMISSIONS.filter(
       (p) => !xml.includes(`android.permission.${p}`)
     );
-    // ACCESS_FINE_LOCATION 隐含 COARSE，但显式声明两条更稳妥（Android 12+ 用户可只给粗略位置）
-    if (!xml.includes('android.hardware.location.gps')) {
-      missing.push('uses-feature:gps');
-    }
+    const missingFeature = !xml.includes('android.hardware.location.gps');
 
-    if (!missing.length) {
-      log(true, '定位权限已存在（幂等，无需修改）');
+    if (!missing.length && !missingFeature) {
+      log(true, '定位 + 录音权限均已存在（幂等，无需修改）');
     } else if (checkOnly) {
-      missing.forEach((m) => log(false, '缺少 ' + m));
+      missing.forEach((m) => log(false, '缺少 android.permission.' + m));
+      if (missingFeature) log(false, '缺少 uses-feature:gps');
     } else {
-      const block = [
-        '',
-        '    <!-- 定位权限：WebView 的 navigator.geolocation 依赖这两条，',
-        '         缺少时既不弹授权框也拿不到位置（西南科考采集 v2.0 修复项） -->',
-        '    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />',
-        '    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />',
-        '    <!-- 定位为选填能力：设备无 GPS 也允许安装（可手动输入坐标） -->',
-        '    <uses-feature android:name="android.hardware.location.gps" android:required="false" />',
-        '',
-      ].join('\n');
+      const lines = [];
+      const loc = missing.filter((p) => LOCATION_PERMISSIONS.includes(p));
+      const aud = missing.filter((p) => AUDIO_PERMISSIONS.includes(p));
+      if (loc.length) {
+        lines.push('    <!-- 定位权限：WebView 的 navigator.geolocation 依赖这些，');
+        lines.push('         缺少时既不弹授权框也拿不到位置（v2.0 修复项） -->');
+      }
+      loc.forEach((p) => lines.push(`    <uses-permission android:name="android.permission.${p}" />`));
+      if (aud.length) {
+        lines.push('    <!-- 录音权限：语音采集走 getUserMedia({audio:true}) + MediaRecorder，');
+        lines.push('         缺少时录音直接失败且不弹授权框（v2.0 修复项） -->');
+      }
+      aud.forEach((p) => lines.push(`    <uses-permission android:name="android.permission.${p}" />`));
+      if (missingFeature) {
+        lines.push('    <!-- 定位为选填能力：设备无 GPS 也允许安装（可手动输入坐标） -->');
+        lines.push('    <uses-feature android:name="android.hardware.location.gps" android:required="false" />');
+      }
+      lines.push('');
+      const block = lines.join('\n');
 
-      // 插在第一个 <uses-permission> 所在行的行首之前；没有则插到 </manifest> 之前
+      // 插在第一个 <uses-permission> 所在行的行首之前；没有则插到 </manifest> 之前。
+      // 注意：这里**不能** trimStart —— 它会把首行注释的缩进一起吃掉。
       const firstPerm = xml.indexOf('<uses-permission');
       if (firstPerm > -1) {
         const lineStart = xml.lastIndexOf('\n', firstPerm) + 1;
-        xml = xml.slice(0, lineStart) + block.trimStart() + xml.slice(lineStart);
+        xml = xml.slice(0, lineStart) + block + xml.slice(lineStart);
       } else {
         xml = xml.replace(/<\/manifest>/, block + '</manifest>');
       }
       fs.writeFileSync(MANIFEST, xml, 'utf8');
-      LOCATION_PERMISSIONS.forEach((p) => log(true, '已加入 android.permission.' + p));
-      log(true, '已加入 android.hardware.location.gps（required=false）');
+      missing.forEach((p) => log(true, '已加入 android.permission.' + p));
+      if (missingFeature) log(true, '已加入 android.hardware.location.gps（required=false）');
     }
   }
 

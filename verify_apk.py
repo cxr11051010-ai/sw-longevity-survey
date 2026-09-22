@@ -1,0 +1,327 @@
+"""校验刚下载的 APK 到底是不是「新代码 + 权限齐全」的包。
+
+为什么需要它：
+  只看 Actions 的 conclusion=success 是不够的 —— 只要推送没触发构建、
+  或产物被旧缓存顶掉，就会拿到旧包而表面成功。本脚本直接从 APK 内部取证：
+
+  1. 解析 AndroidManifest.xml（二进制 AXML）→ 精确读出 package /
+     versionCode / versionName / 全部 uses-permission，并与期望集合比对
+  2. resources.arsc 里的应用名
+  3. assets/public/ 与本地 app/dist/ 逐文件比对（换行符差异单独标注，
+     避免 Windows CRLF vs CI LF 造成误报）
+  4. geo.js 是否为新版（含 INSECURE / onStatus 等新状态机标记）
+  5. tdt-key.js 是否已注入（不打印 Key 本身）、maps.js 是否无明文 Key
+
+用法：
+  python verify_apk.py                    # 默认 apk/app-debug.apk
+  python verify_apk.py --apk <path>
+  python verify_apk.py --baseline <sha>   # 与旧提交比对，确认「确实变了」
+产物：apk_verify.txt（报告）+ 控制台输出；有问题返回非 0
+"""
+import argparse
+import hashlib
+import os
+import re
+import struct
+import subprocess
+import sys
+import zipfile
+
+WORK = r"C:\Users\taozh\WorkBuddy\2026-09-21-22-34-32"
+PG = r"C:\Users\taozh\.workbuddy\binaries\PortableGit\versions\1.2.0"
+GIT = os.path.join(PG, "mingw64", "bin", "git.exe")
+DIST = os.path.join(WORK, "app", "dist")
+REPORT = os.path.join(WORK, "apk_verify.txt")
+
+PKG = "cn.workbuddy.swlongevity.survey"
+APP_NAME = "西南科考采集v2.0"
+VERSION_NAME = "2.0.0"
+VERSION_CODE = 200
+
+# 必须声明的运行时权限（缺一条 = 对应功能在 WebView 里静默失败）
+REQUIRED_PERMS = [
+    "android.permission.ACCESS_COARSE_LOCATION",
+    "android.permission.ACCESS_FINE_LOCATION",
+    "android.permission.RECORD_AUDIO",
+    "android.permission.MODIFY_AUDIO_SETTINGS",
+    "android.permission.INTERNET",
+]
+# 新版 geo.js 的标志（旧版没有权限状态机）
+GEO_MARKERS = ["INSECURE", "UNSUPPORTED", "onStatus", "GRANTED"]
+
+LINES = []
+FAILS = []
+
+
+def say(s=""):
+    LINES.append(str(s))
+
+
+def chk(ok, label, detail=""):
+    say("  %s %s%s" % ("OK  " if ok else "FAIL", label, ("  ← " + detail) if detail else ""))
+    if not ok:
+        FAILS.append(label + ((" | " + detail) if detail else ""))
+    return ok
+
+
+def sha(b):
+    return hashlib.sha256(b).hexdigest()[:16]
+
+
+# --------------------------------------------------------------------------
+# 二进制 AndroidManifest.xml（AXML）解析
+# --------------------------------------------------------------------------
+def _string_pool(data, off):
+    string_count, _style_count, flags, strings_start, _styles_start = struct.unpack_from(
+        "<IIIII", data, off + 8)
+    utf8 = bool(flags & (1 << 8))
+    offsets = struct.unpack_from("<%dI" % string_count, data, off + 28)
+    base = off + strings_start
+    out = []
+    for o in offsets:
+        p = base + o
+        if utf8:
+            n = data[p]; p += 1
+            if n & 0x80:
+                n = ((n & 0x7F) << 8) | data[p]; p += 1
+            ln = data[p]; p += 1
+            if ln & 0x80:
+                ln = ((ln & 0x7F) << 8) | data[p]; p += 1
+            out.append(data[p:p + ln].decode("utf-8", "replace"))
+        else:
+            n = struct.unpack_from("<H", data, p)[0]; p += 2
+            if n & 0x8000:
+                n = ((n & 0x7FFF) << 16) | struct.unpack_from("<H", data, p)[0]; p += 2
+            out.append(data[p:p + n * 2].decode("utf-16-le", "replace"))
+    return out
+
+
+def parse_axml(data):
+    """返回 [(tag_name, {attr_name: value}), ...]；只取 start element。"""
+    if struct.unpack_from("<H", data, 0)[0] != 0x0003:
+        raise ValueError("不是 AXML（XML 头应为 0x0003）")
+    total = struct.unpack_from("<I", data, 4)[0]
+    off = struct.unpack_from("<H", data, 2)[0]
+    strings, tags = [], []
+    while off < total:
+        typ, _hs, size = struct.unpack_from("<HHI", data, off)
+        if size <= 0:
+            break
+        if typ == 0x0001:                      # string pool
+            strings = _string_pool(data, off)
+        elif typ == 0x0102:                    # start element
+            name_i, attr_start, attr_size, attr_count = struct.unpack_from(
+                "<IHHH", data, off + 20)
+            name = strings[name_i] if name_i < len(strings) else "?"
+            attrs = {}
+            abase = off + 16 + attr_start
+            for i in range(attr_count):
+                p = abase + i * attr_size
+                a_name = struct.unpack_from("<I", data, p + 4)[0]
+                vtype = data[p + 15]
+                vdata = struct.unpack_from("<I", data, p + 16)[0]
+                key = strings[a_name] if a_name < len(strings) else "?"
+                if vtype == 0x03:              # string
+                    val = strings[vdata] if vdata < len(strings) else ""
+                elif vtype == 0x12:            # boolean
+                    val = bool(vdata)
+                else:                          # int / hex / reference
+                    val = vdata
+                attrs[key] = val
+            tags.append((name, attrs))
+        off += size
+    return tags
+
+
+def git_show(sha_ref, path):
+    try:
+        env = os.environ.copy()
+        env["GIT_EXEC_PATH"] = os.path.join(PG, "mingw64", "bin")
+        p = subprocess.run([GIT, "-C", WORK, "show", "%s:%s" % (sha_ref, path)], env=env,
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60)
+        return p.stdout if p.returncode == 0 else None
+    except Exception:
+        return None
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--apk", default=os.path.join(WORK, "apk", "app-debug.apk"))
+    ap.add_argument("--baseline", default="c5da93e", help="对比用的旧提交（默认 v1.0）")
+    args = ap.parse_args()
+
+    if not os.path.exists(args.apk):
+        say("找不到 APK: %s" % args.apk)
+        return 2
+
+    size = os.path.getsize(args.apk)
+    say("APK: %s" % args.apk)
+    say("大小: %.2f MB (%d 字节)" % (size / 1048576, size))
+    say("sha256: %s" % hashlib.sha256(open(args.apk, "rb").read()).hexdigest())
+    say("")
+
+    z = zipfile.ZipFile(args.apk)
+    names = z.namelist()
+    say("条目数: %d" % len(names))
+
+    # ---------- 1. 清单：权限 + 版本 ----------
+    say("")
+    say("=== 1. AndroidManifest.xml（AXML 实解析） ===")
+    perms, manifest_attrs = [], {}
+    try:
+        tags = parse_axml(z.read("AndroidManifest.xml"))
+    except Exception as e:
+        chk(False, "解析 AndroidManifest.xml", repr(e))
+        tags = []
+    for tag, at in tags:
+        if tag == "manifest":
+            manifest_attrs = at
+        elif tag == "uses-permission":
+            perms.append(at.get("name", ""))
+
+    say("  清单里的权限（%d 条）：" % len(perms))
+    for p in perms:
+        say("    · %s" % p)
+    for need in REQUIRED_PERMS:
+        chk(need in perms, "已声明 %s" % need)
+    if "android.permission.CAMERA" in perms:
+        say("  提示：额外声明了 CAMERA（拍照走 <input capture> 并不需要它）")
+
+    say("")
+    chk(manifest_attrs.get("package") == PKG, "package = %s" % PKG,
+        str(manifest_attrs.get("package")))
+    vc = manifest_attrs.get("versionCode")
+    vn = manifest_attrs.get("versionName")
+    chk(vc == VERSION_CODE, "versionCode = %s" % VERSION_CODE, "实际 %s" % vc)
+    chk(vn == VERSION_NAME, 'versionName = "%s"' % VERSION_NAME, "实际 %s" % vn)
+
+    # ---------- 2. 应用名 ----------
+    say("")
+    say("=== 2. 应用名 ===")
+    arsc = z.read("resources.arsc") if "resources.arsc" in names else b""
+    name_b = APP_NAME.encode("utf-8")
+    chk(name_b in arsc or APP_NAME.encode("utf-16-le") in arsc,
+        "resources.arsc 内应用名为「%s」" % APP_NAME)
+
+    # ---------- 3. assets/public 与本地 dist 比对 ----------
+    say("")
+    say("=== 3. 包内 web 资源 vs 本地 app/dist ===")
+    if not os.path.isdir(DIST):
+        chk(False, "本地 app/dist 不存在（先跑 npm run stage）")
+    else:
+        local = {}
+        for root, _dirs, files in os.walk(DIST):
+            for f in files:
+                fp = os.path.join(root, f)
+                local[os.path.relpath(fp, DIST).replace("\\", "/")] = fp
+        packed = {n[len("assets/public/"):]: n for n in names
+                  if n.startswith("assets/public/") and not n.endswith("/")}
+        say("  本地 dist: %d 个文件   包内 assets/public: %d 个文件"
+            % (len(local), len(packed)))
+
+        missing = sorted(set(local) - set(packed))
+        extra = sorted(set(packed) - set(local))
+        diff, crlf_only = [], []
+        for rel in sorted(set(local) & set(packed)):
+            a = open(local[rel], "rb").read()
+            b = z.read(packed[rel])
+            if a == b:
+                continue
+            if a.replace(b"\r\n", b"\n") == b.replace(b"\r\n", b"\n"):
+                crlf_only.append(rel)      # 只是 Windows 检出造成的换行符差异
+            else:
+                diff.append(rel)
+        chk(not missing, "本地有的文件包内都在", "缺失: %s" % missing[:6] if missing else "")
+        if extra:
+            say("  包内额外 %d 个（Capacitor 生成，正常）：%s" % (len(extra), extra[:6]))
+        chk(not diff, "同路径文件内容一致（忽略换行符）",
+            "内容不同: %s" % diff[:6] if diff else "")
+        if crlf_only:
+            say("  仅换行符不同（本地 CRLF / CI LF，不影响运行）：%s" % crlf_only)
+
+    # ---------- 4. geo.js 版本 ----------
+    say("")
+    say("=== 4. geo.js 版本判定 ===")
+    geoz = "assets/public/js/geo.js"
+    if geoz not in names:
+        chk(False, "包内存在 js/geo.js")
+    else:
+        gb = z.read(geoz)
+        gtxt = gb.decode("utf-8", "replace")
+        say("  包内 geo.js: %d 字节  sha256:%s" % (len(gb), sha(gb)))
+        for m in GEO_MARKERS:
+            chk(m in gtxt, "含新状态机标记 %s" % m)
+        old = git_show(args.baseline, "app/js/geo.js")
+        if old:
+            say("  旧版(%s) geo.js: %d 字节  sha256:%s"
+                % (args.baseline[:7], len(old), sha(old)))
+            chk(old != gb, "与旧版不同（确认包是新代码）")
+
+    # ---------- 5. 录音链路 ----------
+    say("")
+    say("=== 5. 录音链路 ===")
+    appz = "assets/public/js/app.js"
+    if appz in names:
+        atxt = z.read(appz).decode("utf-8", "replace")
+        chk("micErrorText" in atxt, "app.js 含麦克风失败文案翻译")
+        chk("未获得麦克风权限" in atxt, "被拒时提示去系统设置授权")
+    medz = "assets/public/js/media.js"
+    if medz in names:
+        mtxt = z.read(medz).decode("utf-8", "replace")
+        chk("getUserMedia" in mtxt, "media.js 仍走 getUserMedia 录音")
+
+    # ---------- 6. 天地图 Key ----------
+    say("")
+    say("=== 6. 天地图 Key ===")
+    tk = "assets/public/tdt-key.js"
+    if tk not in names:
+        chk(False, "包内存在 tdt-key.js（构建时注入）")
+    else:
+        t = z.read(tk).decode("utf-8", "replace")
+        keys = re.findall(r"[0-9a-fA-F]{32}", t)
+        chk(bool(keys), "tdt-key.js 已注入 32 位 Key（值不打印）")
+        if keys:
+            chk(not re.search(r"[0-9a-fA-F]{32}", t.replace(keys[0], "")),
+                "tdt-key.js 内只有一处 Key")
+    maps = "assets/public/js/maps.js"
+    if maps in names:
+        mtxt = z.read(maps).decode("utf-8", "replace")
+        m = re.search(r"DEFAULT_TDT_KEY\s*=\s*['\"]([0-9a-fA-F]{32})['\"]", mtxt)
+        chk(m is None, "maps.js 内无明文 DEFAULT_TDT_KEY")
+
+    # ---------- 7. 页面与应用名 ----------
+    say("")
+    say("=== 7. 页面与应用名 ===")
+    idx = "assets/public/index.html"
+    if idx in names:
+        h = z.read(idx).decode("utf-8", "replace")
+        title = re.search(r"<title>([^<]*)</title>", h)
+        say("  <title>: %s" % (title.group(1) if title else "(无)"))
+        chk(bool(title) and APP_NAME in title.group(1), "标题含新应用名")
+        chk("v1.0" not in h, "页面内不再残留 v1.0")
+    mf = "assets/public/manifest.webmanifest"
+    if mf in names:
+        mm = z.read(mf).decode("utf-8", "replace")
+        chk(APP_NAME in mm, "manifest 名称含新应用名")
+
+    # ---------- 收尾 ----------
+    say("")
+    if FAILS:
+        say("=== 校验未通过（%d 项）===" % len(FAILS))
+        for f in FAILS:
+            say("  - %s" % f)
+    else:
+        say("=== 全部校验通过 ===")
+    return 1 if FAILS else 0
+
+
+if __name__ == "__main__":
+    try:
+        code = main()
+    except Exception as e:
+        LINES.append("异常: %r" % e)
+        code = 9
+    with open(REPORT, "w", encoding="utf-8") as f:
+        f.write("\n".join(LINES))
+    print("\n".join(LINES))
+    sys.exit(code)

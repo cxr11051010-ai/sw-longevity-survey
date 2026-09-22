@@ -849,6 +849,22 @@ const App = (() => {
 
   /* —— 语音 —— */
   let recorder = null;
+
+  /** 把麦克风失败翻译成现场人员能照做的提示 */
+  function micErrorText(e) {
+    const name = (e && e.name) || '';
+    const msg = (e && e.message) || '';
+    if (name === 'NotAllowedError' || /denied|permission/i.test(msg)) {
+      return '未获得麦克风权限：请到手机「设置 → 应用 → 西南科考采集v2.0 → 权限」里允许录音，然后重试';
+    }
+    if (name === 'NotFoundError' || /no.*(device|microphone)/i.test(msg)) {
+      return '没找到麦克风设备';
+    }
+    if (name === 'NotReadableError') {
+      return '麦克风被其他应用占用，请先关闭其他录音/通话应用';
+    }
+    return '无法启动录音：' + (msg || name || '未知错误');
+  }
   function prepAudio() {
     updateMiniGps($('#audio-gps'));
     $('#audio-result').style.display = 'none';
@@ -863,7 +879,11 @@ const App = (() => {
       recorder = new Media.Recorder();
       try {
         await recorder.start();
-      } catch (e) { toast('无法启动录音：' + e.message); return; }
+      } catch (e) {
+        recorder = null;
+        toast(micErrorText(e));
+        return;
+      }
       btn.textContent = `⏹ 停止（${Media.fmtDuration(0)}）`;
       recorder._ui = setInterval(() => { btn.textContent = `⏹ 停止（${Media.fmtDuration(recorder.elapsed)}）`; }, 500);
     } else {

@@ -51,6 +51,7 @@ verify_render.json
 diag_*.txt
 apk_check.txt
 apk_res.txt
+apk_verify.txt
 final_test_*.txt
 gh_repo.txt
 gh_user.txt

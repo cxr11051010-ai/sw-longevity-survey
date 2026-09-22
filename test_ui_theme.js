@@ -252,12 +252,13 @@ ok('SW 含 clients.claim', /clients\.claim/.test(sw));
 ok('SW 预缓存 css/app.css', /\.\/css\/app\.css/.test(sw));
 
 /* ------------------------------------------------------------
- * 11. 定位权限链路（v2.0 修复项，不得回退）
+ * 11. 运行时权限链路（v2.0 修复项，不得回退）
  *     Android 缺 ACCESS_FINE/COARSE_LOCATION 时，WebView 的
- *     navigator.geolocation 既不弹授权框也拿不到位置。
+ *     navigator.geolocation 既不弹授权框也拿不到位置；
+ *     缺 RECORD_AUDIO 时 getUserMedia({audio:true}) 同样静默失败。
  *     app/android/ 不入库，靠 patch-android.js 在 CI 里补。
  * ------------------------------------------------------------ */
-section('11. 定位权限链路：UI 入口 / 补丁脚本 / CI 步骤');
+section('11. 运行时权限链路：UI 入口 / 补丁脚本 / CI 步骤');
 
 const geo = fs.readFileSync(path.join(APP, 'js', 'geo.js'), 'utf8');
 
@@ -290,9 +291,21 @@ if (fs.existsSync(patchPath)) {
   const patch = fs.readFileSync(patchPath, 'utf8');
   ok('补丁声明 ACCESS_FINE_LOCATION', /ACCESS_FINE_LOCATION/.test(patch));
   ok('补丁声明 ACCESS_COARSE_LOCATION', /ACCESS_COARSE_LOCATION/.test(patch));
+  // 录音与定位是同一类坑：WebView 里 getUserMedia({audio:true}) 需要这两条声明
+  ok('补丁声明 RECORD_AUDIO（语音采集必需）', /RECORD_AUDIO/.test(patch));
+  ok('补丁声明 MODIFY_AUDIO_SETTINGS', /MODIFY_AUDIO_SETTINGS/.test(patch));
   ok('补丁写入 versionCode/versionName', /versionCode/.test(patch) && /versionName/.test(patch));
   ok('补丁进程内直接改文件（无 shell 依赖）', /writeFileSync/.test(patch));
   ok('补丁是幂等的（已存在则跳过）', /已存在（幂等/.test(patch));
+}
+
+// 11.3b 录音失败要给可操作提示（权限被拒 ≠ 设备不支持）
+{
+  const media = fs.readFileSync(path.join(APP, 'js', 'media.js'), 'utf8');
+  ok('media.js 用 getUserMedia 取麦克风', /getUserMedia\(\{\s*audio:\s*true\s*\}\)/.test(media));
+  ok('app.js 有麦克风失败文案翻译函数', /function micErrorText/.test(appJs));
+  ok('麦克风被拒时提示去系统设置授权', /未获得麦克风权限/.test(appJs) && /设置/.test(appJs));
+  ok('录音失败后清空 recorder，避免半初始化状态', /recorder = null;\s*\n\s*toast\(micErrorText/.test(appJs));
 }
 
 if (fs.existsSync(pkgPath)) {
