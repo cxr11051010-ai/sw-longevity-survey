@@ -38,6 +38,8 @@ desktop.ini
 *.log
 npm-debug.log*
 yarn-error.log*
+__pycache__/
+*.pyc
 
 # ---------- 已废弃的旧工程（视觉改版已并入 app/） ----------
 glass-notes/
