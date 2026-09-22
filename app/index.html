@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#2E7D32">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="长寿科考">
-  <title>西南长寿科考·野外数据采集</title>
+  <meta name="apple-mobile-web-app-title" content="西南科考采集v2.0">
+  <title>西南科考采集v2.0</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
@@ -40,13 +40,13 @@
             </button>
             <button class="icon-btn menu-btn" aria-label="菜单">⋯</button>
           </div>
-          <h1 class="home-title">长寿科考</h1>
+          <h1 class="home-title">西南科考采集</h1>
           <p class="home-date" id="home-date">--</p>
         </div>
 
         <div class="home-top">
           <span id="net-badge" class="net-badge on">在线</span>
-          <span class="home-appname">西南长寿科考</span>
+          <span class="home-appname">西南科考采集v2.0</span>
         </div>
 
         <div id="install-banner" class="install-banner" style="display:none">
@@ -57,12 +57,19 @@
         <div id="gps-card" class="gps-card no-fix">
           <div class="gps-head">
             <span class="gps-title">🛰 GPS 定位</span>
-            <button id="gps-refresh" class="btn btn-outline btn-sm">刷新</button>
+            <button id="gps-refresh" class="btn btn-outline btn-sm">重新定位</button>
           </div>
           <div id="gps-coords" class="gps-coords">正在搜索卫星…</div>
           <div id="gps-acc" class="gps-acc">请到开阔处等待几秒</div>
           <div id="gps-dms" class="gps-dms"></div>
           <div id="gps-time" class="gps-time"></div>
+          <div id="gps-perm" class="gps-perm" style="display:none">
+            <div class="gps-perm-text" id="gps-perm-text"></div>
+            <div class="gps-perm-btns">
+              <button id="gps-perm-btn" class="btn btn-primary btn-sm">开启定位</button>
+              <button id="gps-perm-help" class="btn btn-outline btn-sm">为什么？</button>
+            </div>
+          </div>
         </div>
 
         <div class="village-line">
@@ -108,6 +115,10 @@
         <div id="map-key-warn" class="map-key-warn" style="display:none">
           尚未配置天地图Key，仅显示经纬网。请在「设置与数据 → 天地图Key」中配置后即可使用政区/地形/影像底图。
         </div>
+        <div id="map-gps-warn" class="map-key-warn map-gps-warn" style="display:none">
+          <span id="map-gps-warn-text"></span>
+          <button id="map-gps-warn-btn" class="btn btn-primary btn-sm">开启定位</button>
+        </div>
         <div id="map-panel-host"></div>
       </section>
 
@@ -139,6 +150,28 @@
         </div>
 
         <div class="card">
+          <h3 class="card-title">📍 定位权限与状态</h3>
+          <div class="me-stats">权限状态：<b id="me-gps-perm">检查中…</b></div>
+          <div class="hint" id="me-gps-hint">—</div>
+          <div class="hint" id="me-gps-pos">最近定位：—</div>
+          <div class="btn-grid">
+            <button id="me-gps-ask" class="btn btn-primary">请求定位权限</button>
+            <button id="me-gps-retry" class="btn btn-outline">重新定位</button>
+          </div>
+          <details class="help-details">
+            <summary>手机上说「未授权 / 无法定位」怎么办？</summary>
+            <ol>
+              <li>先看本卡片上方状态：<b>未询问</b> → 点「请求定位权限」并在弹窗选「允许」；</li>
+              <li><b>已拒绝</b>：Android 进「设置 → 应用 → 西南科考采集v2.0 → 权限 → 位置」改为<b>使用期间允许</b>；</li>
+              <li>iPhone 进「设置 → 隐私与安全性 → 定位服务 → 浏览器/Safari」开启；</li>
+              <li>如果是用<b>微信打开的链接</b>，定位会被拦截：点右上角「···」→ 在浏览器中打开；</li>
+              <li>改完后回到本页点「重新定位」，无需重装应用。</li>
+            </ol>
+            <p>野外提示：手机顶部「位置信息/GPS」开关要打开；钢架棚、密林、峡谷里请在开阔处等待 10–30 秒。</p>
+          </details>
+        </div>
+
+        <div class="card">
           <h3 class="card-title">🗺 天地图Key（底图必需）</h3>
           <div class="field">
             <label>Key</label>
@@ -151,7 +184,7 @@
             <ol>
               <li>浏览器访问 <b>console.tianditu.gov.cn</b>（天地图运营控制台），注册个人/企业账号；</li>
               <li>登录后进入「开发资源 → 控制台 → 应用管理 → 创建新应用」；</li>
-              <li>应用类型选择「<b>浏览器端</b>」，名称随意（如：长寿科考采集）；</li>
+              <li>应用类型选择「<b>浏览器端</b>」，名称随意（如：西南科考采集）；</li>
               <li>提交后即可看到 <b>Key</b>，复制粘贴到上方输入框保存。</li>
             </ol>
             <p>免费配额每日足够野外使用；Key仅保存在本机。</p>
@@ -213,7 +246,7 @@
             <p>全部数据仅保存在本机浏览器数据库（IndexedDB）中，并已申请持久化存储，不会上传任何服务器（除非你主动配置同步地址）。坐标信息仅本地保存，符合个人信息保护要求。删除浏览器数据会清掉记录，请务必定期导出备份。</p>
           </details>
           <div class="divider"></div>
-          <div class="version">西南长寿科考·野外数据采集 v1.0 · 2026-09<br>问卷源：《长寿人群调查问卷-202607》</div>
+          <div class="version">西南科考采集v2.0 · 2026-09<br>问卷源：《长寿人群调查问卷-202607》</div>
         </div>
       </section>
 
@@ -248,7 +281,10 @@
 
       <!-- ============ 笔记 ============ -->
       <section id="page-note" class="page">
-        <div class="gps-mini" id="note-gps">GPS定位中…</div>
+        <div class="gps-mini row-between">
+          <span id="note-gps">GPS定位中…</span>
+          <button class="btn btn-outline btn-sm" data-gps-ask style="display:none">开启定位</button>
+        </div>
         <div class="field"><label>标题（选填）</label><input id="note-title" class="in-text" type="text" placeholder="如：与村医访谈要点"></div>
         <div class="field"><label>内容</label><textarea id="note-text" class="in-text" rows="10" placeholder="记录观察、访谈内容、想法…"></textarea></div>
         <button id="note-save" class="btn btn-primary btn-block">保存笔记（自动附带GPS与时间）</button>
@@ -256,7 +292,10 @@
 
       <!-- ============ 照片 ============ -->
       <section id="page-photo" class="page">
-        <div class="gps-mini" id="photo-gps">GPS定位中…</div>
+        <div class="gps-mini row-between">
+          <span id="photo-gps">GPS定位中…</span>
+          <button class="btn btn-outline btn-sm" data-gps-ask style="display:none">开启定位</button>
+        </div>
         <div class="field">
           <label>拍摄照片</label>
           <input id="photo-input" type="file" accept="image/*" capture="environment">
@@ -268,7 +307,10 @@
 
       <!-- ============ 语音 ============ -->
       <section id="page-audio" class="page">
-        <div class="gps-mini" id="audio-gps">GPS定位中…</div>
+        <div class="gps-mini row-between">
+          <span id="audio-gps">GPS定位中…</span>
+          <button class="btn btn-outline btn-sm" data-gps-ask style="display:none">开启定位</button>
+        </div>
         <div id="audio-tip" class="hint"></div>
         <button id="audio-record-btn" class="btn btn-primary btn-block big">🎙️ 开始录音</button>
         <div id="audio-result" style="display:none">
@@ -283,7 +325,10 @@
       <section id="page-waypoint" class="page">
         <div class="gps-mini row-between">
           <span id="wp-gps-text">GPS定位中…</span>
-          <button id="wp-gps-refresh" class="btn btn-outline btn-sm">刷新</button>
+          <span class="gps-mini-btns">
+            <button class="btn btn-outline btn-sm" data-gps-ask style="display:none">开启定位</button>
+            <button id="wp-gps-refresh" class="btn btn-outline btn-sm">重新定位</button>
+          </span>
         </div>
         <div class="field"><label>样点名称 *</label><input id="wp-name" class="in-text" type="text" placeholder="如：坡纳村取水点"></div>
         <div class="field"><label>类型</label>

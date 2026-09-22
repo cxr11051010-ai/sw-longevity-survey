@@ -521,7 +521,7 @@ function delay(ms) { return new Promise((r) => setTimeout(r, ms)); }
   t('SW 有旧缓存清理', swCode.includes('caches.delete(k)'));
 
   const manifest = JSON.parse(fs.readFileSync(path.join(APP, 'manifest.webmanifest'), 'utf8'));
-  t('manifest 名称正确', manifest.name.includes('长寿科考'));
+  t('manifest 名称正确', manifest.name === '西南科考采集v2.0', manifest.name);
   t('manifest standalone 显示', manifest.display === 'standalone');
   t('manifest 有192与512图标', manifest.icons.some((i) => i.sizes === '192x192') && manifest.icons.some((i) => i.sizes === '512x512'));
   t('manifest 有 maskable 图标', manifest.icons.some((i) => i.purpose === 'maskable'));

@@ -1,12 +1,13 @@
 {
   "name": "sw-longevity-field-survey",
-  "version": "1.1.0",
-  "description": "西南及北部湾区长寿环境变化及特色生物质资源综合科学考察——野外多源数据采集终端",
+  "version": "2.0.0",
+  "description": "西南科考采集v2.0——西南及北部湾区长寿环境变化及特色生物质资源综合科学考察·野外多源数据采集终端",
   "scripts": {
     "start": "node server.js",
     "stage": "node stage.js",
     "cap:add:android": "npx cap add android",
-    "cap:sync": "npm run stage && npx cap sync",
+    "cap:patch": "node patch-android.js",
+    "cap:sync": "npm run stage && npx cap sync && npm run cap:patch",
     "cap:open": "npx cap open android",
     "cap:build:debug": "npm run cap:sync && cd android && ./gradlew assembleDebug",
     "cap:build:release": "npm run cap:sync && cd android && ./gradlew assembleRelease"

@@ -1,6 +1,6 @@
 {
   "appId": "cn.workbuddy.swlongevity.survey",
-  "appName": "西南长寿科考采集",
+  "appName": "西南科考采集v2.0",
   "webDir": "dist",
   "server": {
     "androidScheme": "https"

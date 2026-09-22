@@ -246,10 +246,91 @@ if (fs.existsSync(wfPath)) {
  * ------------------------------------------------------------ */
 section('10. 缓存版本：SW 已升级以便客户端更新');
 const sw = fs.readFileSync(path.join(APP, 'sw.js'), 'utf8');
-ok('SW 版本号已升级到 v1.1.0', /cskc-v1\.1\.0/.test(sw));
+ok('SW 版本号已升级到 v2.0.0', /cskc-v2\.0\.0/.test(sw));
 ok('SW 含 skipWaiting', /skipWaiting/.test(sw));
 ok('SW 含 clients.claim', /clients\.claim/.test(sw));
 ok('SW 预缓存 css/app.css', /\.\/css\/app\.css/.test(sw));
+
+/* ------------------------------------------------------------
+ * 11. 定位权限链路（v2.0 修复项，不得回退）
+ *     Android 缺 ACCESS_FINE/COARSE_LOCATION 时，WebView 的
+ *     navigator.geolocation 既不弹授权框也拿不到位置。
+ *     app/android/ 不入库，靠 patch-android.js 在 CI 里补。
+ * ------------------------------------------------------------ */
+section('11. 定位权限链路：UI 入口 / 补丁脚本 / CI 步骤');
+
+const geo = fs.readFileSync(path.join(APP, 'js', 'geo.js'), 'utf8');
+
+// 11.1 UI 必须给用户「开启定位」的入口
+const PERM_IDS = ['#gps-perm', '#gps-perm-text', '#gps-perm-btn', '#gps-perm-help',
+  '#map-gps-warn', '#map-gps-warn-text', '#map-gps-warn-btn',
+  '#me-gps-perm', '#me-gps-hint', '#me-gps-pos', '#me-gps-ask', '#me-gps-retry'];
+for (const id of PERM_IDS) {
+  const bare = id.slice(1);
+  ok(`定位权限 UI ${id} 存在`, new RegExp(`id="${bare}"`).test(html));
+}
+ok('采集页有 data-gps-ask 快捷授权按钮', (html.match(/data-gps-ask/g) || []).length >= 4);
+ok('既有 #gps-refresh 文案改为「重新定位」', /id="gps-refresh"[^>]*>重新定位</.test(html));
+ok('CSS 有 .gps-perm 权限提示条样式', /\.gps-perm\s*\{/.test(css));
+
+// 11.2 geo.js 的能力契约
+ok('geo.js 导出 snapshot（保存记录要用）', /status, snapshot,/.test(geo));
+ok('geo.js 导出 request（用户手势内申请权限）', /\bstart, request, retry\b/.test(geo));
+ok('geo.js 导出 onStatus', /onChange, onStatus, status/.test(geo));
+ok('geo.js 区分非安全上下文', /INSECURE/.test(geo) && /isSecure/.test(geo));
+ok('geo.js 识别微信内置浏览器', /MicroMessenger/.test(geo));
+ok('geo.js 失败后自动降级重试', /RETRY_DELAYS/.test(geo) && /scheduleRetry/.test(geo));
+ok('geo.js 被拒后停止 watch，不反复报错', /lastError = ERR\.DENIED;[\s\S]{0,80}stopWatch\(\)/.test(geo));
+ok('geo.js 不再把错误直接抛给 UI（无中文硬编码失败串）', !/定位失败：/.test(appJs));
+
+// 11.3 补丁脚本 + CI 步骤
+const patchPath = path.join(APP, 'patch-android.js');
+ok('app/patch-android.js 存在', fs.existsSync(patchPath));
+if (fs.existsSync(patchPath)) {
+  const patch = fs.readFileSync(patchPath, 'utf8');
+  ok('补丁声明 ACCESS_FINE_LOCATION', /ACCESS_FINE_LOCATION/.test(patch));
+  ok('补丁声明 ACCESS_COARSE_LOCATION', /ACCESS_COARSE_LOCATION/.test(patch));
+  ok('补丁写入 versionCode/versionName', /versionCode/.test(patch) && /versionName/.test(patch));
+  ok('补丁进程内直接改文件（无 shell 依赖）', /writeFileSync/.test(patch));
+  ok('补丁是幂等的（已存在则跳过）', /已存在（幂等/.test(patch));
+}
+
+if (fs.existsSync(pkgPath)) {
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+  ok('package.json 有 cap:patch 脚本', /patch-android\.js/.test(pkg.scripts['cap:patch'] || ''));
+  ok('cap:sync 串上补丁（本地构包同样生效）', /cap:patch|patch-android\.js/.test(pkg.scripts['cap:sync'] || ''));
+  ok('version 已升到 2.0.0', pkg.version === '2.0.0', pkg.version);
+}
+
+if (fs.existsSync(capPath)) {
+  const cap = JSON.parse(fs.readFileSync(capPath, 'utf8'));
+  ok('应用名已改为「西南科考采集v2.0」', cap.appName === '西南科考采集v2.0', cap.appName);
+}
+
+if (fs.existsSync(wfPath)) {
+  const wf = fs.readFileSync(wfPath, 'utf8');
+  const patchStep = wf.indexOf('patch-android.js');
+  const buildStep = wf.indexOf('assembleDebug');
+  ok('workflow 执行 patch-android.js', patchStep > -1);
+  ok('补丁在 gradle 构建之前执行', patchStep > -1 && patchStep < buildStep);
+}
+
+// 11.4 app.js 里 $('#id') 引用的元素必须真实存在（静态页或 JS 动态生成）
+{
+  const JS_FILES = ['js/app.js', 'js/geo.js', 'js/maps.js', 'js/forms.js', 'js/export.js', 'js/media.js'];
+  const known = new Set([...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
+  const jsSrc = JS_FILES.map((f) => fs.readFileSync(path.join(APP, f), 'utf8')).join('\n');
+  // JS 里动态拼出来的 HTML 片段也算（如离线地图面板）
+  for (const m of jsSrc.matchAll(/id="([^"]+)"/g)) known.add(m[1]);
+  const missing = [];
+  for (const f of JS_FILES) {
+    const src = fs.readFileSync(path.join(APP, f), 'utf8');
+    for (const m of src.matchAll(/\$\(['"]#([A-Za-z][\w-]*)['"]\)/g)) {
+      if (!known.has(m[1])) missing.push(`${f} → #${m[1]}`);
+    }
+  }
+  ok('app 内所有 $("#id") 选择器都有对应元素', missing.length === 0, missing.join('; '));
+}
 
 console.log('\n=========================');
 console.log(`通过 ${pass} 项，失败 ${fail} 项`);

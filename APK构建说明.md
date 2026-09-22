@@ -15,17 +15,25 @@
 ├── .github/workflows/build-apk.yml    ← GitHub Actions 工作流
 └── app/
     ├── package.json                   ← Capacitor 依赖与脚本
-    ├── capacitor.config.json          ← Capacitor 配置
+    ├── capacitor.config.json          ← Capacitor 配置（应用名在这里）
     ├── stage.js                       ← 把静态资源整理进 dist/
+    ├── patch-android.js               ← 【关键】给生成的 Android 工程打补丁
     ├── server.js                      ← 本地/线上静态服务器
     ├── index.html                     ← 应用入口
     ├── css/  js/  lib/  icons/        ← 应用资源
     └── sw.js  manifest.webmanifest    ← 离线与安装支持
 ```
 
+> ⚠️ **`patch-android.js` 不能省。** `app/android/` 不入库，每次都由
+> `npx cap add android` 现场生成，而 Capacitor 模板**不含定位权限**。
+> WebView 的 `navigator.geolocation` 缺 `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION`
+> 时，App **既不弹授权框也拿不到位置**（v1.0 APK 的定位问题就出在这）。
+> 该脚本负责补上定位权限、应用名「西南科考采集v2.0」和 versionCode 200 / versionName 2.0.0，
+> 幂等可重复执行，也可用 `node patch-android.js --check` 只校验。
+
 工作流会自动完成：装 Node 20 → 装 JDK 17 → 装 Android SDK →
 `npm install` → `npm run stage` → `npx cap add android` → `npx cap sync` →
-`./gradlew assembleDebug` → 把 APK 作为产物上传。
+`node patch-android.js` → `./gradlew assembleDebug` → 把 APK 作为产物上传。
 
 ### 第 1 步：把代码推到 GitHub
 
@@ -70,9 +78,9 @@ git push -u origin main
 ```bash
 cd app
 npm install
-npm run cap:sync          # stage + cap sync
 npx cap add android       # 首次执行
-npm run cap:build:debug   # 产出 app/android/app/build/outputs/apk/debug/app-debug.apk
+npm run cap:build:debug   # = stage + cap sync + patch-android + assembleDebug
+# 产出 app/android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
 用 Android Studio 可视化操作：
@@ -109,6 +117,12 @@ A：Actions 页面点进失败的那次运行，展开标红的步骤查看日�
 **Q：APK 装好后地图空白？**
 A：先确认手机有网络（首次加载底图需要联网），再检查系统是否给了定位权限。
 底图用的是天地图，Key 已内置在应用里，无需手动配置。
+
+**Q：APK 装好后定位不工作、也没弹授权框？**
+A：说明这个 APK 是在**缺少 `patch-android.js` 步骤**的情况下构建的（v1.0 的老包就是这样）。
+检查工作流日志里有没有 `Patch Android project` 这一步，以及构建前 `node patch-android.js --check` 是否通过。
+用 v2.0 的包首次进入 App 会直接弹「是否允许获取此设备的位置信息」；
+若之前点过拒绝，去「设置 → 应用 → 西南科考采集v2.0 → 权限 → 位置」改成**使用期间允许**即可。
 
 **Q：APK 和网页版的数据互通吗？**
 A：**不互通**。两者是各自独立的本地数据库（IndexedDB）。迁移数据请用

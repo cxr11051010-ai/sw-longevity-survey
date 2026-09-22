@@ -85,6 +85,12 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync
 
+      # app/android/ 不入库，每次都是 cap add 现生成，模板里没有定位权限，
+      # 也没有正确的应用名/版本号 —— 这个脚本负责把这些补上（幂等）。
+      # 定位权限缺失会导致 navigator.geolocation 静默失败且不弹授权框。
+      - name: Patch Android project (location permission, app name, version)
+        run: node patch-android.js
+
       - name: Build Debug APK
         working-directory: ./app/android
         run: |

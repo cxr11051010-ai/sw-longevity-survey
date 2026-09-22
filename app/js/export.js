@@ -146,7 +146,7 @@ const Exporter = (() => {
       media.push({ id: m.id, recordId: m.recordId, name: m.name, mime: m.mime, kind: m.kind, createdAt: m.createdAt, b64 });
     }
     return {
-      app: '西南长寿科考·野外数据采集',
+      app: '西南科考采集v2.0',
       schema: 1,
       exportedAt: new Date().toISOString(),
       records,
@@ -157,7 +157,7 @@ const Exporter = (() => {
   async function exportBackup() {
     const data = await buildBackup();
     const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
-    downloadFile(`长寿科考备份_${timestamp()}.json`, blob);
+    downloadFile(`西南科考采集备份_${timestamp()}.json`, blob);
     return { records: data.records.length, media: data.media.length };
   }
 

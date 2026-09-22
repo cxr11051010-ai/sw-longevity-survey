@@ -161,21 +161,129 @@ const App = (() => {
   }
 
   function updateGpsCard() {
-    const p = Geo.last;
+    const s = Geo.status();
+    const p = s.last;
     const box = $('#gps-card');
     if (p) {
-      box.classList.remove('no-fix');
+      box.classList.remove('no-fix', 'perm-warn', 'perm-err');
       $('#gps-coords').textContent = `${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}`;
       $('#gps-acc').textContent = `精度 ±${Math.round(p.acc)} m` + (p.alt != null ? ` · 海拔 ${Math.round(p.alt)} m` : '');
       $('#gps-time').textContent = '更新于 ' + new Date(p.ts).toLocaleTimeString('zh-CN');
       $('#gps-dms').textContent = Geo.fmtDMS(p.lat, true) + ' ' + Geo.fmtDMS(p.lng, false);
     } else {
       box.classList.add('no-fix');
-      $('#gps-coords').textContent = '正在搜索卫星…';
-      $('#gps-acc').textContent = Geo.lastError ? ('定位失败：' + Geo.lastError) : '请在开阔处等待几秒';
+      const blocked = s.perm === Geo.PERM.DENIED || s.perm === Geo.PERM.UNSUPPORTED || s.perm === Geo.PERM.INSECURE;
+      box.classList.toggle('perm-warn', s.perm === Geo.PERM.PROMPT);
+      box.classList.toggle('perm-err', blocked);
+      $('#gps-coords').textContent = gpsHeadline(s);
+      $('#gps-acc').textContent = s.hint || '';
       $('#gps-time').textContent = '';
       $('#gps-dms').textContent = '';
     }
+    // 权限提示条：未授权/被拒绝/环境不支持时出现
+    const permBox = $('#gps-perm');
+    if (permBox) {
+      permBox.style.display = s.needAction ? '' : 'none';
+      $('#gps-perm-text').textContent = s.hint;
+      $('#gps-perm-btn').textContent = s.perm === Geo.PERM.DENIED ? '去授权 / 我已开启' : '开启定位';
+    }
+  }
+
+  /** 无定位时卡片主标题 */
+  function gpsHeadline(s) {
+    switch (s.perm) {
+      case Geo.PERM.DENIED: return '定位权限未开启';
+      case Geo.PERM.UNSUPPORTED: return '此设备不支持定位';
+      case Geo.PERM.INSECURE: return '需用 https 网址打开';
+      case Geo.PERM.PROMPT: return '等待授权定位';
+      default: return '正在搜索卫星…';
+    }
+  }
+
+  /** 采集页顶部迷你GPS条 */
+  function updateMiniGps(textEl) {
+    if (!textEl) return;
+    const s = Geo.status();
+    const row = textEl.closest('.gps-mini');
+    textEl.textContent = s.last ? Geo.fmtPos(s.last) : (s.hint || 'GPS定位中…');
+    if (row) {
+      row.classList.toggle('perm-warn', s.needAction);
+      const btn = row.querySelector('[data-gps-ask]');
+      if (btn) btn.style.display = s.needAction ? '' : 'none';
+    }
+  }
+
+  function updateAllGpsUI() {
+    if ($('#page-home').classList.contains('active')) updateGpsCard();
+    if ($('#page-waypoint').classList.contains('active')) refreshWaypointGps();
+    if ($('#page-note').classList.contains('active')) updateMiniGps($('#note-gps'));
+    if ($('#page-photo').classList.contains('active')) updateMiniGps($('#photo-gps'));
+    if ($('#page-audio').classList.contains('active')) updateMiniGps($('#audio-gps'));
+    if ($('#page-me').classList.contains('active')) renderGpsPanel();
+    updateMapGpsWarn();
+  }
+
+  /** 地图页：定位权限未就绪时给出提示条 */
+  function updateMapGpsWarn() {
+    const box = $('#map-gps-warn');
+    if (!box) return;
+    const s = Geo.status();
+    const show = !s.last && s.needAction;
+    box.style.display = show ? '' : 'none';
+    if (show) {
+      $('#map-gps-warn-text').textContent = s.hint;
+      $('#map-gps-warn-btn').textContent = s.perm === Geo.PERM.DENIED ? '去授权' : '开启定位';
+    }
+  }
+
+  /** 「我的」页定位状态面板 */
+  function renderGpsPanel() {
+    const s = Geo.status();
+    const label = {
+      [Geo.PERM.GRANTED]: '✓ 已授权',
+      [Geo.PERM.PROMPT]: '未询问（可点下方按钮申请）',
+      [Geo.PERM.DENIED]: '✗ 已拒绝（需去设置里改）',
+      [Geo.PERM.UNSUPPORTED]: '✗ 设备/浏览器不支持',
+      [Geo.PERM.INSECURE]: '✗ 非 HTTPS 环境，浏览器禁用定位',
+      [Geo.PERM.UNKNOWN]: '检查中…',
+    }[s.perm] || s.perm;
+    const el = $('#me-gps-perm');
+    if (el) {
+      el.textContent = label;
+      el.style.color = s.perm === Geo.PERM.GRANTED ? 'var(--accent-mint)'
+        : s.needAction ? '#ffe9a8' : 'var(--danger)';
+    }
+    const hint = $('#me-gps-hint');
+    if (hint) hint.textContent = s.hint || '定位正常。';
+    const pos = $('#me-gps-pos');
+    if (pos) {
+      pos.textContent = s.last
+        ? `最近定位：${Geo.fmtPos(s.last)} · ${new Date(s.last.ts).toLocaleTimeString('zh-CN')}${s.watching ? ' · 持续定位中' : ''}`
+        : '最近定位：尚未获得';
+    }
+    const ask = $('#me-gps-ask');
+    if (ask) ask.textContent = s.perm === Geo.PERM.DENIED ? '我已去设置开启，重试' : '请求定位权限';
+  }
+
+  /** 统一的「申请定位权限」入口，带结果反馈 */
+  async function askGpsPermission() {
+    const s = await Geo.request();
+    if (s.perm === Geo.PERM.DENIED) toast('定位被拒绝：' + (s.hint || ''), 4200);
+    else if (s.last) toast(`定位成功：${Geo.fmtPos(s.last)}`);
+    else toast(s.hint || '已授权，正在搜索卫星…', 3200);
+    updateAllGpsUI();
+  }
+
+  async function retryGps() {
+    const s = await Geo.retry();
+    if (s.perm === Geo.PERM.DENIED || s.perm === Geo.PERM.UNSUPPORTED || s.perm === Geo.PERM.INSECURE) {
+      toast(s.hint, 4200);
+    } else if (s.last) {
+      toast(`定位已更新：${Geo.fmtPos(s.last)}`);
+    } else {
+      toast('正在重新定位…', 2600);
+    }
+    updateAllGpsUI();
   }
 
   /* ---------------- 地图页 ---------------- */
@@ -191,6 +299,7 @@ const App = (() => {
     if (Geo.last) Maps.updateGps(Geo.last, false);
     Maps.refreshTrack(state.track.recording ? state.track.points : null);
     $('#map-key-warn').style.display = Maps.hasKey() ? 'none' : '';
+    updateMapGpsWarn();
     $$('.basemap-chip').forEach((c) => c.classList.toggle('active', c.dataset.kind === Maps.getCurrentKind()));
     updateTrackUI();
   }
@@ -204,7 +313,7 @@ const App = (() => {
   function trackElapsed() { return Math.round((Date.now() - state.track.startTime) / 1000); }
 
   function startTrack() {
-    if (!Geo.last) { toast('尚未获得GPS定位，请稍候'); return; }
+    if (!Geo.last) { toast(Geo.hint || '尚未获得GPS定位，请稍候', 3200); return; }
     state.track.recording = true;
     state.track.points = [{ lat: Geo.last.lat, lng: Geo.last.lng, t: Date.now(), acc: Geo.last.acc }];
     state.track.startTime = Date.now();
@@ -672,9 +781,8 @@ const App = (() => {
 
   /* ---------------- 笔记 / 照片 / 语音 / 样点 ---------------- */
   function prepCapturePage(kind) {
-    const gpsText = Geo.last ? Geo.fmtPos(Geo.last) : 'GPS定位中…';
-    if (kind === 'note' && $('#note-gps')) $('#note-gps').textContent = gpsText;
-    if (kind === 'photo' && $('#photo-gps')) $('#photo-gps').textContent = gpsText;
+    if (kind === 'note' && $('#note-gps')) updateMiniGps($('#note-gps'));
+    if (kind === 'photo' && $('#photo-gps')) updateMiniGps($('#photo-gps'));
     if (kind === 'photo') {
       const input = $('#photo-input');
       input.value = '';
@@ -742,7 +850,7 @@ const App = (() => {
   /* —— 语音 —— */
   let recorder = null;
   function prepAudio() {
-    $('#audio-gps').textContent = Geo.last ? Geo.fmtPos(Geo.last) : 'GPS定位中…';
+    updateMiniGps($('#audio-gps'));
     $('#audio-result').style.display = 'none';
     $('#audio-record-btn').textContent = '🎙️ 开始录音';
     $('#audio-record-btn').disabled = !Media.Recorder.available();
@@ -801,8 +909,7 @@ const App = (() => {
     refreshWaypointGps();
   }
   function refreshWaypointGps() {
-    const p = Geo.last;
-    $('#wp-gps-text').textContent = p ? Geo.fmtPos(p) : 'GPS定位中…';
+    updateMiniGps($('#wp-gps-text'));
   }
   async function saveWaypoint() {
     const name = $('#wp-name').value.trim();
@@ -846,6 +953,7 @@ const App = (() => {
     $('#tdt-key-status').textContent = !Maps.hasKey()
       ? '未配置（无Key时地图仅显示经纬网）'
       : hasKey ? '✓ 已配置（自定义Key）' : '✓ 已使用课题组默认Key';
+    renderGpsPanel();
   }
 
   async function saveTdtKey() {
@@ -916,7 +1024,22 @@ const App = (() => {
 
     // 工作台
     $$('.quick-btn').forEach((b) => b.addEventListener('click', () => navigate(b.dataset.go)));
-    $('#gps-refresh').addEventListener('click', () => { updateGpsCard(); toast('已刷新'); });
+    $('#gps-refresh').addEventListener('click', retryGps);
+    $('#gps-perm-btn').addEventListener('click', askGpsPermission);
+    $('#gps-perm-help').addEventListener('click', () => {
+      navigate('#/me');
+      renderGpsPanel();
+      setTimeout(() => {
+        const card = $('#me-gps-perm') && $('#me-gps-perm').closest('.card');
+        if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 120);
+    });
+    // 采集页 / 样点页的「开启定位」
+    $$('[data-gps-ask]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); askGpsPermission(); }));
+    // 我的页
+    $('#me-gps-ask').addEventListener('click', askGpsPermission);
+    $('#me-gps-retry').addEventListener('click', retryGps);
+    $('#map-gps-warn-btn').addEventListener('click', () => { askGpsPermission(); updateMapGpsWarn(); });
     $('#install-banner-btn').addEventListener('click', async () => {
       if (state.installEvt) {
         state.installEvt.prompt();
@@ -935,8 +1058,10 @@ const App = (() => {
 
     // 地图页
     $$('.basemap-chip').forEach((c) => c.addEventListener('click', () => Maps.setBasemap(c.dataset.kind).then(enterMap)));
-    $('#gps-locate-btn').addEventListener('click', () => {
-      if (!Maps.flyToGps()) toast('尚未获得GPS定位');
+    $('#gps-locate-btn').addEventListener('click', async () => {
+      if (Maps.flyToGps()) return;
+      await retryGps();
+      Maps.flyToGps();
     });
     $('#offline-btn').addEventListener('click', bindOfflinePanel);
     $('#track-btn').addEventListener('click', () => {
@@ -967,7 +1092,7 @@ const App = (() => {
     $('#photo-save').addEventListener('click', savePhoto);
     $('#audio-record-btn').addEventListener('click', toggleRecord);
     $('#audio-save').addEventListener('click', saveAudio);
-    $('#wp-gps-refresh').addEventListener('click', refreshWaypointGps);
+    $('#wp-gps-refresh').addEventListener('click', retryGps);
     $('#wp-save').addEventListener('click', saveWaypoint);
 
     // 设置页
@@ -988,23 +1113,26 @@ const App = (() => {
       renderMe();
     });
 
-    // GPS 变化 → 工作台卡片
-    Geo.onChange(() => {
-      if ($('#page-home').classList.contains('active')) updateGpsCard();
-      if ($('#page-waypoint').classList.contains('active')) refreshWaypointGps();
-      if ($('#page-note').classList.contains('active')) $('#note-gps').textContent = Geo.fmtPos(Geo.last);
-    });
+    // GPS 位置/状态变化 → 各页面同步刷新
+    Geo.onChange(() => updateAllGpsUI());
+    Geo.onStatus(() => updateAllGpsUI());
   }
 
   /* ---------------- 启动 ---------------- */
   async function boot() {
     await loadProfile();
-    Geo.start();
     bindEvents();
     window.addEventListener('hashchange', renderRoute);
     renderRoute();
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js').catch((e) => console.warn('SW注册失败', e));
+    }
+    // 定位：先查权限 → 未授权时主动申请一次（手机/浏览器会弹出授权框），
+    // 之后再进入 watchPosition 持续定位。
+    const s = await Geo.start();
+    updateAllGpsUI();
+    if (s.perm === Geo.PERM.PROMPT) {
+      Geo.request().then(() => updateAllGpsUI());
     }
   }
 
