@@ -13,22 +13,23 @@
 /* ------------------------------------------------------------
  * 天地图 Key 配置
  *
- * 课题组统一申请的项目 Key，随 App 一起下发，成员装机即可直接看到底图，
- * 无需各自注册申请。
- *
  * 取值优先级（高 → 低）：
  *   1) 本机「我的 → 天地图 Key」里填的自定义 Key（只存本机，不上传）
- *   2) 构建时注入：window.__TDT_KEY__（由 CI / 部署脚本写入 tdt-key.js，不进仓库）
- *   3) 源码默认值（下方 DEFAULT_TDT_KEY）
+ *   2) 构建时注入：window.__TDT_KEY__（由 gen-tdt-key.js 生成的 tdt-key.js 提供）
  *
- * 如需更换：
+ * ⚠️ 源码内不留任何真实 Key：
+ *   下面这个常量**故意留空**。真实的课题组 Key 由 `node gen-tdt-key.js`
+ *   （读 TDT_KEY 环境变量）生成 tdt-key.js 注入；tdt-key.js 已在 .gitignore，
+ *   不会进入版本库。CI 从 GitHub Secrets 取 Key，本地从本机环境取。
+ *
+ * 如需更换 Key：
  *   - 普通成员：在「我的 → 天地图 Key」里填入自己的 Key 即可覆盖
- *   - 项目管理员：改下方默认值，或在 CI 里通过 Secrets 注入
+ *   - 项目管理员：更新 GitHub Secret `TDT_KEY`（或本机 TDT_KEY 环境变量）后重新构建
  *
  * 注意：本 Key 绑定申请账号，调用量计入该账号配额。
  * 若需在大范围、多设备高频批量下载离线瓦片，请先确认配额余量。
  * ------------------------------------------------------------ */
-const DEFAULT_TDT_KEY = '4ff7617f629ad9f0e1c3e176dd027bbe';
+const DEFAULT_TDT_KEY = '';
 
 /** 构建时注入的 Key（见 index.html 引入的 tdt-key.js）。优先级高于源码默认值。 */
 function injectedTdtKey() {

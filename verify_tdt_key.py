@@ -1,7 +1,28 @@
-"""验证天地图 Key 在科考四个研究区的瓦片可用性。"""
-import urllib.request, math, sys
+"""验证天地图 Key 在科考四个研究区的瓦片可用性。
 
-KEY = "4ff7617f629ad9f0e1c3e176dd027bbe"
+Key 来源（按优先级）：
+  1. 环境变量 TDT_KEY
+  2. app/tdt-key.js 中 window.__TDT_KEY__（该文件已 gitignore，不含在仓库内）
+源码中不留任何真实 Key。
+"""
+import urllib.request, math, sys, os, re
+
+def load_key():
+    k = (os.environ.get("TDT_KEY") or "").strip()
+    if k:
+        return k
+    here = os.path.dirname(os.path.abspath(__file__))
+    p = os.path.join(here, "app", "tdt-key.js")
+    if os.path.exists(p):
+        m = re.search(r'__TDT_KEY__\s*=\s*["\']([0-9a-fA-F]{32})["\']', open(p, encoding="utf-8").read())
+        if m:
+            return m.group(1)
+    return ""
+
+KEY = load_key()
+if not KEY:
+    print("未找到天地图 Key：请设置环境变量 TDT_KEY，或先生成 app/tdt-key.js")
+    sys.exit(1)
 
 # 四个研究区的代表点（WGS-84 / CGCS2000）
 REGIONS = {

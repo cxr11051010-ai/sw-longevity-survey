@@ -1,7 +1,22 @@
-"""验证修复后的瓦片 URL 组装与真实加载（模拟 createTile 的 src 赋值）。"""
-import urllib.request, math, sys, os
+"""验证修复后的瓦片 URL 组装与真实加载（模拟 createTile 的 src 赋值）。
 
-KEY = "4ff7617f629ad9f0e1c3e176dd027bbe"
+Key 来源：环境变量 TDT_KEY，或 app/tdt-key.js（该文件已 gitignore）。源码内不留真实 Key。
+"""
+import urllib.request, math, sys, os, re
+
+def load_key():
+    k = (os.environ.get("TDT_KEY") or "").strip()
+    if k:
+        return k
+    here = os.path.dirname(os.path.abspath(__file__))
+    p = os.path.join(here, "app", "tdt-key.js")
+    if os.path.exists(p):
+        m = re.search(r'__TDT_KEY__\s*=\s*["\']([0-9a-fA-F]{32})["\']', open(p, encoding="utf-8").read())
+        if m:
+            return m.group(1)
+    return ""
+
+KEY = load_key()
 REPORT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "verify_map_fix.txt")
 lines = []
 def say(s=""):

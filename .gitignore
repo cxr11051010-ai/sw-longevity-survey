@@ -50,3 +50,5 @@ verify_render.json
 *_out.txt
 diag_*.txt
 final_test_*.txt
+gh_repo.txt
+gh_user.txt

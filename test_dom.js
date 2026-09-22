@@ -110,6 +110,9 @@ window.L.GridLayer.extend = window.L.TileLayer.extend;
 `;
 
 let loadErr = null;
+// 模拟构建时注入的天地图 Key（真实环境由 tdt-key.js 提供；源码里不保留任何 Key）
+const TEST_TDT_KEY = '0123456789abcdef0123456789abcdef';
+window.__TDT_KEY__ = TEST_TDT_KEY;
 try {
   // 浏览器中多个 <script> 共享同一全局作用域；这里把全部脚本拼成一段一次性求值，
   // 完全复现该语义（否则 const/function 无法跨脚本互见）。
@@ -527,7 +530,10 @@ function delay(ms) { return new Promise((r) => setTimeout(r, ms)); }
   console.log('\n=== 27. 地图合规性检查 ===');
   const mapsCode = fs.readFileSync(path.join(APP, 'js/maps.js'), 'utf8');
   t('使用天地图（合规源）', mapsCode.includes('tianditu.gov.cn'));
-  t('Key 集中在配置文件常量', /const DEFAULT_TDT_KEY\s*=\s*'[0-9a-f]{32}'/.test(mapsCode), '找到 DEFAULT_TDT_KEY');
+  t('Key 不写入源码（留空常量 + 构建时注入）',
+    /const DEFAULT_TDT_KEY\s*=\s*''/.test(mapsCode) && !/['"][0-9a-f]{32}['"]/.test(mapsCode),
+    'DEFAULT_TDT_KEY 已置空，且源码内无 32 位十六进制串');
+  t('支持构建时注入 window.__TDT_KEY__', mapsCode.includes('__TDT_KEY__'));
   t('无违规境外地图源', !/google|openstreetmap|mapbox|bing\.com/i.test(mapsCode));
   t('提供政区图', mapsCode.includes("vec_w"));
   t('提供地形图', mapsCode.includes("ter_w"));
@@ -537,12 +543,12 @@ function delay(ms) { return new Promise((r) => setTimeout(r, ms)); }
   console.log('\n=== 28. 天地图 Key 三态逻辑 ===');
   t('导出 getKey 方法', typeof window.Maps.getKey === 'function');
   t('导出 usingDefaultKey 方法', typeof window.Maps.usingDefaultKey === 'function');
-  t('导出 DEFAULT_TDT_KEY 常量', /^[0-9a-f]{32}$/.test(window.Maps.DEFAULT_TDT_KEY), window.Maps.DEFAULT_TDT_KEY ? window.Maps.DEFAULT_TDT_KEY.slice(0, 8) + '…' : 'none');
-  // 未自定义时 → 用默认 Key
+  t('导出 DEFAULT_TDT_KEY 常量且为空', window.Maps.DEFAULT_TDT_KEY === '', JSON.stringify(window.Maps.DEFAULT_TDT_KEY));
+  // 未自定义时 → 用注入的 Key
   await DB.kv.set('tdt_key', '');
   await window.Maps.setKey('');
-  t('清空自定义后回落默认Key', window.Maps.hasKey() && window.Maps.usingDefaultKey() && window.Maps.getKey() === window.Maps.DEFAULT_TDT_KEY);
-  t('默认Key时不写回本机KV', (await DB.kv.get('tdt_key', '')) === '', JSON.stringify(await DB.kv.get('tdt_key', '')));
+  t('清空自定义后回落注入Key', window.Maps.hasKey() && window.Maps.usingDefaultKey() && window.Maps.getKey() === TEST_TDT_KEY, window.Maps.getKey());
+  t('注入Key时不写回本机KV', (await DB.kv.get('tdt_key', '')) === '', JSON.stringify(await DB.kv.get('tdt_key', '')));
   // 自定义时 → 覆盖默认
   await window.Maps.setKey('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
   t('自定义Key生效', window.Maps.getKey() === 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
