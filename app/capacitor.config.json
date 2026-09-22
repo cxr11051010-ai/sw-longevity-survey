@@ -1,0 +1,21 @@
+{
+  "appId": "cn.workbuddy.swlongevity.survey",
+  "appName": "西南长寿科考采集",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 2000,
+      "backgroundColor": "#143d36",
+      "androidSplashResourceName": "splash",
+      "androidScaleType": "CENTER_CROP"
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#143d36",
+      "overlaysWebView": false
+    }
+  }
+}

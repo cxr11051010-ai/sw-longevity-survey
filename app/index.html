@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#2E7D32">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="长寿科考">
+  <title>西南长寿科考·野外数据采集</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./lib/leaflet.css">
+  <link rel="stylesheet" href="./css/app.css">
+</head>
+<body>
+  <div id="app">
+    <!-- 背景光晕 -->
+    <div class="bg-glow glow-1"></div>
+    <div class="bg-glow glow-2"></div>
+    <div class="bg-glow glow-3"></div>
+
+    <!-- 顶栏 -->
+    <header class="topbar">
+      <button id="back-btn" class="back-btn" aria-label="返回">←</button>
+      <div id="page-title">工作台</div>
+      <div class="topbar-right"></div>
+    </header>
+
+    <main id="main">
+
+      <!-- ============ 工作台 ============ -->
+      <section id="page-home" class="page">
+        <div class="home-hero">
+          <div class="home-hero-top">
+            <button class="filter-pill" id="home-filter-pill">
+              <span>全部记录</span>
+              <span class="count" id="all-count">0</span>
+            </button>
+            <button class="icon-btn menu-btn" aria-label="菜单">⋯</button>
+          </div>
+          <h1 class="home-title">长寿科考</h1>
+          <p class="home-date" id="home-date">--</p>
+        </div>
+
+        <div class="home-top">
+          <span id="net-badge" class="net-badge on">在线</span>
+          <span class="home-appname">西南长寿科考</span>
+        </div>
+
+        <div id="install-banner" class="install-banner" style="display:none">
+          <div>📲 将本App安装到手机桌面，离线也能用</div>
+          <button id="install-banner-btn" class="btn btn-primary btn-sm">立即安装</button>
+        </div>
+
+        <div id="gps-card" class="gps-card no-fix">
+          <div class="gps-head">
+            <span class="gps-title">🛰 GPS 定位</span>
+            <button id="gps-refresh" class="btn btn-outline btn-sm">刷新</button>
+          </div>
+          <div id="gps-coords" class="gps-coords">正在搜索卫星…</div>
+          <div id="gps-acc" class="gps-acc">请到开阔处等待几秒</div>
+          <div id="gps-dms" class="gps-dms"></div>
+          <div id="gps-time" class="gps-time"></div>
+        </div>
+
+        <div class="village-line">
+          当前工作地：<b id="home-village">未设置</b>
+        </div>
+
+        <div class="quick-grid">
+          <button class="quick-btn" data-go="#/form/changshou_202607"><span class="qi">📋</span><span>问卷</span></button>
+          <button class="quick-btn" data-go="#/note"><span class="qi">📝</span><span>笔记</span></button>
+          <button class="quick-btn" data-go="#/photo"><span class="qi">📷</span><span>照片</span></button>
+          <button class="quick-btn" data-go="#/audio"><span class="qi">🎙️</span><span>语音</span></button>
+          <button class="quick-btn" data-go="#/waypoint"><span class="qi">📍</span><span>样点</span></button>
+          <button class="quick-btn" data-go="#/map"><span class="qi">🧭</span><span>轨迹/地图</span></button>
+        </div>
+
+        <div class="stat-row">
+          <div class="stat"><div class="stat-num" id="stat-today">0</div><div class="stat-label">今日采集</div></div>
+          <div class="stat"><div class="stat-num" id="stat-total">0</div><div class="stat-label">记录总数</div></div>
+          <div class="stat"><div class="stat-num warn" id="stat-unsynced">0</div><div class="stat-label">待同步</div></div>
+          <div class="stat"><div class="stat-num" id="stat-storage">0</div><div class="stat-label">已用存储</div></div>
+        </div>
+
+        <div class="home-tip">
+          💡 全部数据保存在手机本地，<b>无网络也能正常采集</b>；请定期在「设置与数据」中导出备份。
+        </div>
+      </section>
+
+      <!-- ============ 地图 ============ -->
+      <section id="page-map" class="page">
+        <div id="map-div"></div>
+        <div class="map-controls">
+          <div class="basemap-chips">
+            <button class="basemap-chip active" data-kind="vec">政区图</button>
+            <button class="basemap-chip" data-kind="ter">地形图</button>
+            <button class="basemap-chip" data-kind="img">影像图</button>
+          </div>
+          <div class="map-btns">
+            <button id="gps-locate-btn" class="map-fab" title="定位到我的位置">◎</button>
+            <button id="track-btn" class="map-fab wide" title="记录GPS轨迹">⏺ 记录轨迹</button>
+            <button id="offline-btn" class="map-fab" title="离线地图管理">⤓</button>
+          </div>
+        </div>
+        <div id="map-key-warn" class="map-key-warn" style="display:none">
+          尚未配置天地图Key，仅显示经纬网。请在「设置与数据 → 天地图Key」中配置后即可使用政区/地形/影像底图。
+        </div>
+        <div id="map-panel-host"></div>
+      </section>
+
+      <!-- ============ 记录列表 ============ -->
+      <section id="page-records" class="page">
+        <div id="records-filters" class="chip-row">
+          <button class="chip active" data-f="all">全部</button>
+          <button class="chip" data-f="questionnaire">问卷</button>
+          <button class="chip" data-f="note">笔记</button>
+          <button class="chip" data-f="photo">照片</button>
+          <button class="chip" data-f="audio">语音</button>
+          <button class="chip" data-f="waypoint">样点</button>
+          <button class="chip" data-f="track">轨迹</button>
+        </div>
+        <input id="records-search" class="in-text search-box" type="text" placeholder="搜索村名或标题…">
+        <div id="records-list" class="rec-list"></div>
+      </section>
+
+      <!-- ============ 设置与数据 ============ -->
+      <section id="page-me" class="page">
+        <div class="card">
+          <h3 class="card-title">👤 调查员信息</h3>
+          <div class="field"><label>姓名</label><input id="profile-interviewer" class="in-text" type="text" placeholder="用于问卷自动填入"></div>
+          <div class="field"><label>单位/课题组</label><input id="profile-org" class="in-text" type="text" placeholder="选填"></div>
+          <div class="field"><label>常驻县（市、区）</label><input id="profile-county" class="in-text" type="text" placeholder="如：巴马瑶族自治县"></div>
+          <div class="field"><label>常驻乡镇（街道）</label><input id="profile-township" class="in-text" type="text"></div>
+          <div class="field"><label>当前工作村（居委会）</label><input id="profile-village" class="in-text" type="text" placeholder="新记录将自动关联该地"></div>
+          <button id="profile-save" class="btn btn-primary">保存信息</button>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title">🗺 天地图Key（底图必需）</h3>
+          <div class="field">
+            <label>Key</label>
+            <input id="tdt-key" class="in-text" type="text" placeholder="在天地图官网免费申请" autocomplete="off">
+          </div>
+          <div class="hint" id="tdt-key-status">未配置</div>
+          <button id="tdt-key-save" class="btn btn-primary">保存Key</button>
+          <details class="help-details">
+            <summary>如何免费申请天地图Key？</summary>
+            <ol>
+              <li>浏览器访问 <b>console.tianditu.gov.cn</b>（天地图运营控制台），注册个人/企业账号；</li>
+              <li>登录后进入「开发资源 → 控制台 → 应用管理 → 创建新应用」；</li>
+              <li>应用类型选择「<b>浏览器端</b>」，名称随意（如：长寿科考采集）；</li>
+              <li>提交后即可看到 <b>Key</b>，复制粘贴到上方输入框保存。</li>
+            </ol>
+            <p>免费配额每日足够野外使用；Key仅保存在本机。</p>
+          </details>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title">📦 数据管理</h3>
+          <div class="me-stats">记录 <b id="me-records">-</b> · 离线瓦片 <b id="me-tiles">-</b> · 已用存储 <b id="me-storage">-</b></div>
+          <div class="btn-grid">
+            <button class="export-btn btn btn-outline" data-kind="backup">⬇ 完整备份（JSON）</button>
+            <button class="export-btn btn btn-outline" data-kind="csv">⬇ 问卷数据（CSV）</button>
+            <button class="export-btn btn btn-outline" data-kind="codebook">⬇ 编码簿（CSV）</button>
+            <button class="export-btn btn btn-outline" data-kind="index">⬇ 记录清单（CSV）</button>
+          </div>
+          <div class="field" style="margin-top:10px">
+            <label>导入备份（恢复/合并到本机）</label>
+            <input id="import-file" type="file" accept=".json,application/json">
+          </div>
+          <div class="divider"></div>
+          <div class="field"><label>服务器同步地址（可选，需课题部署接收端）</label>
+            <input id="server-url" class="in-text" type="url" placeholder="https://…，留空=不启用">
+          </div>
+          <button id="sync-btn" class="btn btn-outline">↑ 上传未同步数据</button>
+          <div class="divider"></div>
+          <button id="wipe-btn" class="btn btn-danger">🗑 清空本机全部数据</button>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title">📖 使用说明</h3>
+          <details class="help-details">
+            <summary>安装到手机（Android）</summary>
+            <ol>
+              <li>用 Chrome 打开本App的发布网址；</li>
+              <li>点浏览器菜单 →「添加到主屏幕/安装应用」；</li>
+              <li>安装后像普通App一样离线使用，数据存在手机里。</li>
+            </ol>
+          </details>
+          <details class="help-details">
+            <summary>安装到手机（iPhone/iPad）</summary>
+            <ol>
+              <li>用 Safari 打开发布网址；</li>
+              <li>点分享按钮 →「添加到主屏幕」；</li>
+              <li>打开后即全屏运行（iOS录音为 m4a 格式）。</li>
+            </ol>
+          </details>
+          <details class="help-details">
+            <summary>出野外前准备清单</summary>
+            <ol>
+              <li>「设置与数据」：填好调查员信息与当前工作村；</li>
+              <li>配置天地图Key；</li>
+              <li>「地图 → ⤓」下载工作区域离线瓦片（建议流域4-11级 + 工作村12-15级）；</li>
+              <li>充电宝、手机支架、纸笔备用；</li>
+              <li>每天收工后导出完整备份并传回课题组。</li>
+            </ol>
+          </details>
+          <details class="help-details">
+            <summary>数据存储在哪里？安全吗？</summary>
+            <p>全部数据仅保存在本机浏览器数据库（IndexedDB）中，并已申请持久化存储，不会上传任何服务器（除非你主动配置同步地址）。坐标信息仅本地保存，符合个人信息保护要求。删除浏览器数据会清掉记录，请务必定期导出备份。</p>
+          </details>
+          <div class="divider"></div>
+          <div class="version">西南长寿科考·野外数据采集 v1.0 · 2026-09<br>问卷源：《长寿人群调查问卷-202607》</div>
+        </div>
+      </section>
+
+      <!-- ============ 问卷向导 ============ -->
+      <section id="page-form" class="page">
+        <div class="form-head">
+          <div class="form-head-row">
+            <b id="form-formtitle">问卷</b>
+            <button id="form-exit" class="btn btn-outline btn-sm">保存草稿并退出</button>
+          </div>
+          <div class="form-progress-row">
+            <span id="form-sectitle">调查信息</span>
+            <span id="form-progress" class="form-progress">1 / 9</span>
+          </div>
+        </div>
+        <div id="form-body" class="form-body"></div>
+        <div class="form-footer">
+          <button id="form-prev" class="btn btn-outline">← 上一步</button>
+          <button id="form-next" class="btn btn-primary">下一步 →</button>
+        </div>
+      </section>
+
+      <!-- ============ 记录详情 ============ -->
+      <section id="page-record" class="page">
+        <div id="record-body"></div>
+        <div id="record-actions" class="btn-row" style="display:none">
+          <button id="record-edit-btn" class="btn btn-primary">编辑</button>
+          <button id="record-export" class="btn btn-outline">导出JSON</button>
+          <button id="record-del" class="btn btn-danger">删除</button>
+        </div>
+      </section>
+
+      <!-- ============ 笔记 ============ -->
+      <section id="page-note" class="page">
+        <div class="gps-mini" id="note-gps">GPS定位中…</div>
+        <div class="field"><label>标题（选填）</label><input id="note-title" class="in-text" type="text" placeholder="如：与村医访谈要点"></div>
+        <div class="field"><label>内容</label><textarea id="note-text" class="in-text" rows="10" placeholder="记录观察、访谈内容、想法…"></textarea></div>
+        <button id="note-save" class="btn btn-primary btn-block">保存笔记（自动附带GPS与时间）</button>
+      </section>
+
+      <!-- ============ 照片 ============ -->
+      <section id="page-photo" class="page">
+        <div class="gps-mini" id="photo-gps">GPS定位中…</div>
+        <div class="field">
+          <label>拍摄照片</label>
+          <input id="photo-input" type="file" accept="image/*" capture="environment">
+        </div>
+        <div id="photo-preview" class="photo-preview"></div>
+        <div class="field"><label>说明（选填）</label><input id="photo-caption" class="in-text" type="text" placeholder="如：受访者住宅与院坝晒场"></div>
+        <button id="photo-save" class="btn btn-primary btn-block">保存照片（自动压缩+GPS）</button>
+      </section>
+
+      <!-- ============ 语音 ============ -->
+      <section id="page-audio" class="page">
+        <div class="gps-mini" id="audio-gps">GPS定位中…</div>
+        <div id="audio-tip" class="hint"></div>
+        <button id="audio-record-btn" class="btn btn-primary btn-block big">🎙️ 开始录音</button>
+        <div id="audio-result" style="display:none">
+          <audio id="audio-player" controls class="detail-audio"></audio>
+          <div id="audio-duration" class="hint"></div>
+          <div class="field"><label>说明（选填）</label><input id="audio-caption" class="in-text" type="text" placeholder="如：老人讲述家族长寿故事"></div>
+          <button id="audio-save" class="btn btn-primary btn-block">保存语音（自动附带GPS与时间）</button>
+        </div>
+      </section>
+
+      <!-- ============ 样点 ============ -->
+      <section id="page-waypoint" class="page">
+        <div class="gps-mini row-between">
+          <span id="wp-gps-text">GPS定位中…</span>
+          <button id="wp-gps-refresh" class="btn btn-outline btn-sm">刷新</button>
+        </div>
+        <div class="field"><label>样点名称 *</label><input id="wp-name" class="in-text" type="text" placeholder="如：坡纳村取水点"></div>
+        <div class="field"><label>类型</label>
+          <select id="wp-type" class="in-select">
+            <option value="样点">一般样点</option>
+            <option value="村庄">村庄/居民点</option>
+            <option value="采样点">环境采样点</option>
+            <option value="水源">水源点</option>
+            <option value="访谈点">访谈地点</option>
+            <option value="其他">其他</option>
+          </select>
+        </div>
+        <div class="two-col">
+          <div class="field"><label>纬度（留空=用GPS）</label><input id="wp-lat" class="in-text" type="number" step="any" inputmode="decimal" placeholder="24.123456"></div>
+          <div class="field"><label>经度（留空=用GPS）</label><input id="wp-lng" class="in-text" type="number" step="any" inputmode="decimal" placeholder="108.123456"></div>
+        </div>
+        <div class="field"><label>备注（选填）</label><textarea id="wp-note" class="in-text" rows="3"></textarea></div>
+        <button id="wp-save" class="btn btn-primary btn-block">保存样点</button>
+      </section>
+
+    </main>
+
+    <!-- 底部导航 -->
+    <nav class="tabbar">
+      <button class="tab active" data-route="home"><span>🏠</span>工作台</button>
+      <button class="tab" data-route="map"><span>🗺</span>地图</button>
+      <button class="tab" data-route="records"><span>📂</span>记录</button>
+      <button class="tab" data-route="me"><span>⚙️</span>我的</button>
+    </nav>
+
+    <div id="toast" class="toast"></div>
+  </div>
+
+  <script src="./lib/leaflet.js"></script>
+  <script src="./tdt-key.js"></script>
+  <script src="./js/db.js"></script>
+  <script src="./js/geo.js"></script>
+  <script src="./js/media.js"></script>
+  <script src="./js/maps.js"></script>
+  <script src="./js/data/questionnaire.js"></script>
+  <script src="./js/forms.js"></script>
+  <script src="./js/export.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>

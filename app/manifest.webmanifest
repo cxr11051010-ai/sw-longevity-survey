@@ -1,0 +1,18 @@
+{
+  "name": "西南长寿科考·野外数据采集",
+  "short_name": "长寿科考",
+  "description": "西南及北部湾区长寿环境变化及特色生物质资源综合科学考察——野外多源数据采集终端（离线可用，支持问卷、笔记、照片、语音、GPS样点与轨迹）",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#145A28",
+  "theme_color": "#2E7D32",
+  "lang": "zh-CN",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

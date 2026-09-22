@@ -1,0 +1,52 @@
+# ---------- 依赖 ----------
+node_modules/
+package-lock.json.bak
+
+# ---------- Capacitor 构建产物 ----------
+# dist/ 由 npm run stage 生成，android/ 由 npx cap add android 生成，
+# 两者都可在 CI 中重建，不需要提交进仓库。
+app/dist/
+app/android/
+app/.gradle/
+
+# ---------- 平台私有文件（不属于应用源码） ----------
+.wbapp_*.genie
+.workbuddy/
+
+# ---------- 密钥（绝不提交） ----------
+# 真实的天地图 Key 由 gen-tdt-key.js 在构建时生成。
+# 仓库里只保留模板 tdt-key.js.example。
+app/tdt-key.js
+
+# ---------- Android 构建输出 ----------
+*.apk
+*.aab
+*.keystore
+*.jks
+build/
+captures/
+
+# ---------- 系统与编辑器 ----------
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+
+# ---------- 临时与日志 ----------
+*.log
+npm-debug.log*
+yarn-error.log*
+
+# ---------- 已废弃的旧工程（视觉改版已并入 app/） ----------
+glass-notes/
+
+# ---------- 测试与核查的中间输出 ----------
+# 保留 test_*.js 与 test_*_result.json（回归资产），
+# 忽略运行时的控制台转存与诊断输出。
+verify_*.txt
+verify_render.json
+*_out.txt
+diag_*.txt
+final_test_*.txt

@@ -1,0 +1,123 @@
+/* ============================================================
+ * media.js — 照片压缩与语音录制
+ * ============================================================ */
+'use strict';
+
+const Media = (() => {
+  /** 照片文件压缩：最长边 maxEdge，JPEG quality */
+  function compressImage(file, maxEdge = 1600, quality = 0.85) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        try {
+          let { width: w, height: h } = img;
+          const scale = Math.min(1, maxEdge / Math.max(w, h));
+          w = Math.round(w * scale);
+          h = Math.round(h * scale);
+          const canvas = document.createElement('canvas');
+          canvas.width = w; canvas.height = h;
+          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+          canvas.toBlob(
+            (blob) => {
+              URL.revokeObjectURL(url);
+              if (blob) resolve({ blob, w, h });
+              else reject(new Error('压缩失败'));
+            },
+            'image/jpeg',
+            quality
+          );
+        } catch (e) { URL.revokeObjectURL(url); reject(e); }
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('图片读取失败')); };
+      img.src = url;
+    });
+  }
+
+  /** 语音录制器：自动挑选可用编码（安卓 webm/opus，iOS mp4/aac） */
+  class Recorder {
+    constructor() {
+      this.stream = null;
+      this.recorder = null;
+      this.chunks = [];
+      this.startTime = 0;
+      this.timerId = null;
+      this.mime = null;
+    }
+    static supportedMimes() {
+      const list = [
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/mp4',
+        'audio/aac',
+        'audio/ogg;codecs=opus',
+      ];
+      return list.filter((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
+    }
+    static available() {
+      return !!(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+    }
+    async start() {
+      if (!Recorder.available()) throw new Error('此设备不支持语音录制');
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimes = Recorder.supportedMimes();
+      this.mime = mimes[0] || '';
+      this.recorder = new MediaRecorder(this.stream, this.mime ? { mimeType: this.mime } : undefined);
+      this.chunks = [];
+      this.recorder.ondataavailable = (e) => { if (e.data && e.data.size) this.chunks.push(e.data); };
+      this.recorder.start(1000);
+      this.startTime = Date.now();
+    }
+    get elapsed() { return Math.round((Date.now() - this.startTime) / 1000); }
+    stop() {
+      return new Promise((resolve, reject) => {
+        if (!this.recorder) return reject(new Error('未在录音'));
+        const elapsed = this.elapsed;
+        this.recorder.onstop = () => {
+          try {
+            this.stream.getTracks().forEach((t) => t.stop());
+            const type = this.mime ? this.mime.split(';')[0] : 'audio/webm';
+            const blob = new Blob(this.chunks, { type });
+            const ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : type.includes('webm') ? 'webm' : 'audio';
+            resolve({ blob, mime: type, ext, duration: elapsed });
+          } catch (e) { reject(e); }
+        };
+        this.recorder.stop();
+      });
+    }
+  }
+
+  function blobToDataURL(blob) {
+    return new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(fr.result);
+      fr.onerror = reject;
+      fr.readAsDataURL(blob);
+    });
+  }
+
+  function dataURLtoBlob(dataURL) {
+    const [head, b64] = dataURL.split(',');
+    const mime = (head.match(/:(.*?);/) || [, 'application/octet-stream'])[1];
+    const bin = atob(b64);
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: mime });
+  }
+
+  function humanSize(bytes) {
+    if (!bytes && bytes !== 0) return '-';
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+    if (bytes < 1073741824) return (bytes / 1048576).toFixed(1) + ' MB';
+    return (bytes / 1073741824).toFixed(2) + ' GB';
+  }
+
+  function fmtDuration(sec) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  return { compressImage, Recorder, blobToDataURL, dataURLtoBlob, humanSize, fmtDuration };
+})();

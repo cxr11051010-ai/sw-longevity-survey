@@ -1,0 +1,16 @@
+/* ============================================================
+ * tdt-key.js.example — 构建时注入天地图 Key 的模板
+ *
+ * 作用：让 CI / 部署流程把 Key 以 window.__TDT_KEY__ 的形式注入页面，
+ *      从而避免把 Key 明文写进仓库源码。
+ *
+ * 使用方式：
+ *   1) 把本文件复制为 tdt-key.js（该文件已在 .gitignore 中，不会进仓库）
+ *   2) 在 GitHub 仓库 Settings → Secrets and variables → Actions 中
+ *      新建 Repository secret，名称 TDT_KEY，值为你的天地图 Key
+ *   3) CI 会自动生成真实的 tdt-key.js；本地开发可手动执行
+ *      `node gen-tdt-key.js`（读取环境变量 TDT_KEY）
+ *
+ * 未生成该文件时，应用会自动回落到 maps.js 内的源码默认值，功能不受影响。
+ * ============================================================ */
+window.__TDT_KEY__ = '';

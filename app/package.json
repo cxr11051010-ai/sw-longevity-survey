@@ -1,0 +1,32 @@
+{
+  "name": "sw-longevity-field-survey",
+  "version": "1.1.0",
+  "description": "西南及北部湾区长寿环境变化及特色生物质资源综合科学考察——野外多源数据采集终端",
+  "scripts": {
+    "start": "node server.js",
+    "stage": "node stage.js",
+    "cap:add:android": "npx cap add android",
+    "cap:sync": "npm run stage && npx cap sync",
+    "cap:open": "npx cap open android",
+    "cap:build:debug": "npm run cap:sync && cd android && ./gradlew assembleDebug",
+    "cap:build:release": "npm run cap:sync && cd android && ./gradlew assembleRelease"
+  },
+  "keywords": [
+    "field-survey",
+    "pwa",
+    "capacitor",
+    "android",
+    "offline-first"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@capacitor/android": "6.1.2",
+    "@capacitor/core": "6.1.2",
+    "@capacitor/splash-screen": "6.0.1",
+    "@capacitor/status-bar": "6.0.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "6.1.2"
+  }
+}
