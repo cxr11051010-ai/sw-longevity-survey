@@ -76,6 +76,20 @@
           当前工作地：<b id="home-village">未设置</b>
         </div>
 
+        <!-- 访谈登记：一户多位老人时，可连续为不同受访者建档 -->
+        <div class="card iv-card" id="home-interview">
+          <div class="iv-head">
+            <span class="iv-title">👥 访谈登记</span>
+            <span class="iv-count">今日 <b id="iv-today">0</b> 人 · 累计 <b id="iv-total">0</b> 份</span>
+          </div>
+          <div class="iv-last" id="iv-last">尚未开始访谈</div>
+          <div class="btn-grid">
+            <button id="iv-new" class="btn btn-primary">＋ 新建访谈</button>
+            <button id="iv-again" class="btn btn-outline" disabled>↻ 同一户再录一位</button>
+          </div>
+          <div class="hint" id="iv-hint">一户有多位老人时，点「同一户再录一位」会自动带入户编号、县乡村组与调查信息，只需改受访者姓名。</div>
+        </div>
+
         <div class="quick-grid">
           <button class="quick-btn" data-go="#/form/changshou_202607"><span class="qi">📋</span><span>问卷</span></button>
           <button class="quick-btn" data-go="#/note"><span class="qi">📝</span><span>笔记</span></button>
@@ -124,6 +138,10 @@
 
       <!-- ============ 记录列表 ============ -->
       <section id="page-records" class="page">
+        <div class="rec-toolbar">
+          <button id="records-new-iv" class="btn btn-primary btn-sm">＋ 新建访谈</button>
+          <button id="records-same-house" class="btn btn-outline btn-sm">↻ 同户再录一位</button>
+        </div>
         <div id="records-filters" class="chip-row">
           <button class="chip active" data-f="all">全部</button>
           <button class="chip" data-f="questionnaire">问卷</button>
@@ -246,7 +264,7 @@
             <p>全部数据仅保存在本机浏览器数据库（IndexedDB）中，并已申请持久化存储，不会上传任何服务器（除非你主动配置同步地址）。坐标信息仅本地保存，符合个人信息保护要求。删除浏览器数据会清掉记录，请务必定期导出备份。</p>
           </details>
           <div class="divider"></div>
-          <div class="version">西南科考采集v2.0 · 2026-09<br>问卷源：《长寿人群调查问卷-202607》</div>
+          <div class="version">西南科考采集v2.0 · 2026-10<br>问卷源：《长寿人群调查问卷-202607》</div>
         </div>
       </section>
 
@@ -261,6 +279,8 @@
             <span id="form-sectitle">调查信息</span>
             <span id="form-progress" class="form-progress">1 / 9</span>
           </div>
+          <!-- 章节导航：点任意一节直接跳过去，不必逐页填完 -->
+          <div id="form-nav" class="form-nav"></div>
         </div>
         <div id="form-body" class="form-body"></div>
         <div class="form-footer">
@@ -346,6 +366,17 @@
           <div class="field"><label>经度（留空=用GPS）</label><input id="wp-lng" class="in-text" type="number" step="any" inputmode="decimal" placeholder="108.123456"></div>
         </div>
         <div class="field"><label>备注（选填）</label><textarea id="wp-note" class="in-text" rows="3"></textarea></div>
+        <div class="field">
+          <label>现场照片（选填，可多张）</label>
+          <div class="wp-photo-btns">
+            <button id="wp-photo-btn" class="btn btn-outline btn-sm">📷 拍照</button>
+            <button id="wp-photo-add" class="btn btn-outline btn-sm">🖼 从相册添加</button>
+          </div>
+          <input id="wp-photo-input" type="file" accept="image/*" capture="environment" style="display:none">
+          <input id="wp-photo-file" type="file" accept="image/*" multiple style="display:none">
+          <div id="wp-photo-preview" class="wp-photo-grid"></div>
+          <div class="hint">照片会随样点保存，并直接显示在地图的样点标记上（点击标记查看）。</div>
+        </div>
         <button id="wp-save" class="btn btn-primary btn-block">保存样点</button>
       </section>
 

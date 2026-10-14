@@ -530,5 +530,9 @@ const Forms = (() => {
     box.appendChild(wrap);
   }
 
-  return { renderSection, validate, displayValue, optionNeedsText };
+  return {
+    renderSection, validate, displayValue, optionNeedsText,
+    /* 供「章节导航 / 完成度统计 / 软校验」使用：需要知道单题是否可见、是否有值 */
+    isQuestionVisible, questionHasValue,
+  };
 })();

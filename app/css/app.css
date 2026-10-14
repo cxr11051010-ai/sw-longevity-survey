@@ -253,6 +253,25 @@ textarea.in-text { resize: vertical; }
   border: 1px solid rgba(168, 213, 186, 0.18);
 }
 
+/* 访谈登记卡片（一户多位受访者） */
+.iv-card { padding: 13px 14px; }
+.iv-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.iv-title { font-size: 14.5px; font-weight: 600; color: #fff; }
+.iv-count { font-size: 12.5px; color: var(--text-2); }
+.iv-count b { color: var(--accent-mint); font-size: 14px; }
+.iv-last {
+  font-size: 13px; color: var(--text-2); margin: 8px 0 11px;
+  padding: 8px 11px; border-radius: 10px; background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--glass-border);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.iv-card .hint { margin-top: 8px; }
+.iv-card .btn:disabled { opacity: 0.45; }
+
+/* 记录列表顶部工具条 */
+.rec-toolbar { display: flex; gap: 8px; margin-bottom: 10px; }
+.rec-toolbar .btn { flex: 0 0 auto; }
+
 .quick-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
 .quick-btn {
   background: var(--glass-bg); border: 1px solid var(--glass-border);
@@ -389,6 +408,28 @@ textarea.in-text { resize: vertical; }
 .form-head-row b { font-size: 15.5px; color: #fff; }
 .form-progress-row { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: 13.5px; color: var(--text-2); }
 .form-progress { font-weight: 700; color: var(--accent); }
+
+/* 章节导航条（长问卷可自由跳转，无需逐页填完） */
+.form-nav { display: flex; gap: 6px; overflow-x: auto; margin-top: 8px; padding-bottom: 2px; scrollbar-width: none; }
+.form-nav::-webkit-scrollbar { display: none; }
+.nav-chip {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 5px;
+  border: 1px solid var(--glass-border); background: rgba(255, 255, 255, 0.06); color: var(--text-2);
+  border-radius: 14px; padding: 4px 10px; font-size: 12.5px; cursor: pointer; white-space: nowrap;
+}
+.nav-chip .nav-idx {
+  width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 10.5px; font-weight: 700; background: rgba(255, 255, 255, 0.16); color: #fff;
+}
+.nav-chip.active { background: #fff; border-color: #fff; color: var(--bg-top); font-weight: 600; }
+.nav-chip.active .nav-idx { background: var(--bg-top); color: #fff; }
+.nav-chip.done { border-color: rgba(168, 213, 186, 0.45); color: var(--accent-mint); }
+.nav-chip.done .nav-idx { background: var(--accent); color: #10312b; }
+.nav-chip.partial .nav-idx { background: var(--warning); color: #3a2c00; }
+.nav-chip.active.partial .nav-idx { background: var(--warning); color: #3a2c00; }
+.nav-chip .nav-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--warning); flex-shrink: 0; }
+
 .form-body { padding-bottom: 80px; }
 .form-footer {
   position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
@@ -514,6 +555,50 @@ textarea.in-text { resize: vertical; }
 .detail-note { background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: var(--radius-md); padding: 13px 15px; box-shadow: var(--shadow); white-space: pre-wrap; word-break: break-word; margin-bottom: 10px; font-size: 15px; color: #fff; backdrop-filter: blur(10px); }
 .detail-photo { width: 100%; border-radius: var(--radius-md); box-shadow: var(--shadow); margin-bottom: 10px; display: block; }
 .detail-audio { width: 100%; margin-bottom: 8px; }
+
+/* ---------- 样点现场照片 ---------- */
+.wp-photo-btns { display: flex; gap: 8px; margin-bottom: 9px; }
+.wp-photo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.wp-photo-cell { position: relative; border-radius: 12px; overflow: hidden; border: 1px solid var(--glass-border); background: rgba(255, 255, 255, 0.05); }
+.wp-photo-cell img { width: 100%; height: 92px; object-fit: cover; display: block; }
+.wp-photo-del {
+  position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border-radius: 50%;
+  border: none; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 13px; line-height: 1;
+  cursor: pointer; padding: 0;
+}
+.wp-photo-empty { font-size: 12.5px; color: var(--text-3); grid-column: 1 / -1; }
+
+/* 详情页样点照片网格 */
+.detail-photo-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 10px; }
+.detail-photo-grid img { width: 100%; height: 130px; object-fit: cover; border-radius: 12px; display: block; box-shadow: var(--shadow); }
+.detail-flag {
+  display: inline-block; font-size: 12px; padding: 3px 9px; border-radius: 10px; margin-bottom: 8px;
+  background: rgba(255, 209, 102, 0.16); color: #ffe9a8; border: 1px solid rgba(255, 209, 102, 0.35);
+}
+
+/* ---------- 地图标记：带照片的样点 ---------- */
+.rec-pin-photo {
+  position: relative; width: 44px; height: 44px; border-radius: 12px; overflow: hidden;
+  border: 2.5px solid var(--c, #C62828); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45); background: #fff;
+}
+.rec-pin-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rec-pin-photo .rpp-tag {
+  position: absolute; left: 0; bottom: 0; right: 0; text-align: center;
+  font-size: 9.5px; line-height: 12px; color: #fff; background: var(--c, #C62828); font-weight: 700;
+}
+.rec-pin-wrap { position: relative; width: 44px; height: 52px; }
+.rec-pin-wrap::after {
+  content: ''; position: absolute; left: 50%; bottom: 0; transform: translateX(-50%);
+  border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 8px solid var(--c, #C62828);
+}
+.rec-pop { min-width: 132px; }
+.rec-pop img { width: 140px; max-height: 110px; object-fit: cover; border-radius: 8px; display: block; margin-bottom: 5px; }
+.rec-pop-title { font-weight: 700; font-size: 13px; }
+.rec-pop-sub { font-size: 11.5px; color: #666; margin-top: 2px; }
+.rec-pop-open {
+  margin-top: 7px; width: 100%; border: none; border-radius: 8px; padding: 5px 0;
+  background: #2E7D32; color: #fff; font-size: 12.5px; cursor: pointer;
+}
 .gps-mini {
   background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: 12px;
   padding: 9px 13px; box-shadow: var(--shadow); font-size: 13.5px; color: var(--text-2);

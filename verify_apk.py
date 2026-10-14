@@ -28,7 +28,22 @@ import sys
 import zipfile
 
 WORK = r"C:\Users\taozh\WorkBuddy\2026-09-21-22-34-32"
-PG = r"C:\Users\taozh\.workbuddy\binaries\PortableGit\versions\1.2.0"
+# PortableGit 会随环境升级（1.2.0 → 1.3.0 …）：按版本号倒序挑第一个真正带 git.exe 的
+_PG_ROOT = r"C:\Users\taozh\.workbuddy\binaries\PortableGit\versions"
+
+
+def _find_portable_git():
+    try:
+        cands = sorted((d for d in os.listdir(_PG_ROOT) if d[:1].isdigit()), reverse=True)
+    except OSError:
+        cands = []
+    for d in cands:
+        if os.path.exists(os.path.join(_PG_ROOT, d, "mingw64", "bin", "git.exe")):
+            return os.path.join(_PG_ROOT, d)
+    return os.path.join(_PG_ROOT, "1.3.0")
+
+
+PG = _find_portable_git()
 GIT = os.path.join(PG, "mingw64", "bin", "git.exe")
 DIST = os.path.join(WORK, "app", "dist")
 REPORT = os.path.join(WORK, "apk_verify.txt")

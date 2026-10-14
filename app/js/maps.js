@@ -253,21 +253,74 @@ const Maps = (() => {
     track: { color: '#455A64', label: '迹' },
   };
 
-  function refreshMarkers(records, onOpen) {
+  let _thumbRef = null;   // 上一次传入的 thumbs 对象引用
+  let _thumbUrls = [];    // 由本模块负责释放的 blob URL
+
+  function releaseThumbUrls() {
+    _thumbUrls.forEach((u) => { try { URL.revokeObjectURL(u); } catch (e) { /* ignore */ } });
+    _thumbUrls = [];
+  }
+
+  /**
+   * refreshMarkers(records, onOpen, opts)
+   *   opts.thumbs —— { recordId: 图片URL }：带现场照片的样点用缩略图作标记，
+   *                 点击弹出图片卡片（卡片里可进入详情页）。
+   * 关键：thumbs 若与上次是【同一对象引用】，说明还是同一批 URL，
+   *      绝不能 revoke —— 否则正在显示的图片会当场失效。
+   */
+  function refreshMarkers(records, onOpen, opts) {
     if (!map || !markersLayer) return;
+    opts = opts || {};
+    const thumbs = opts.thumbs || {};
+    if (opts.thumbs !== _thumbRef) {
+      releaseThumbUrls();
+      _thumbRef = opts.thumbs || null;
+      _thumbUrls = Object.keys(thumbs)
+        .map((k) => thumbs[k])
+        .filter((u) => typeof u === 'string' && u.indexOf('blob:') === 0);
+    }
     markersLayer.clearLayers();
     (records || []).forEach((r) => {
       if (!r.gps || !r.gps.lat) return;
       const st = TYPE_STYLE[r.type] || TYPE_STYLE.note;
-      const icon = L.divIcon({
-        className: '',
-        html: `<div class="rec-pin" style="--c:${st.color}">${st.label}</div>`,
-        iconSize: [26, 26],
-        iconAnchor: [13, 13],
-      });
+      const thumb = thumbs[r.id];
+      const icon = thumb
+        ? L.divIcon({
+          className: '',
+          html: `<div class="rec-pin-wrap" style="--c:${st.color}"><div class="rec-pin-photo" style="--c:${st.color}">`
+            + `<img src="${esc2(thumb)}" alt=""><span class="rpp-tag">${st.label}</span></div></div>`,
+          iconSize: [44, 52],
+          iconAnchor: [22, 52],
+        })
+        : L.divIcon({
+          className: '',
+          html: `<div class="rec-pin" style="--c:${st.color}">${st.label}</div>`,
+          iconSize: [26, 26],
+          iconAnchor: [13, 13],
+        });
       const m = L.marker([r.gps.lat, r.gps.lng], { icon });
-      m.bindTooltip(`<b>${esc2(r.title)}</b><br>${r.village || ''}<br>${new Date(r.createdAt).toLocaleString('zh-CN')}`, { direction: 'top' });
-      if (onOpen) m.on('click', () => onOpen(r));
+      const title = esc2(r.title);
+      const when = new Date(r.createdAt).toLocaleString('zh-CN');
+      if (thumb && typeof m.bindPopup === 'function') {
+        /* 有照片：点开看到图，再决定是否进详情 */
+        m.bindPopup(
+          `<div class="rec-pop"><img src="${esc2(thumb)}" alt="">`
+          + `<div class="rec-pop-title">${title}</div>`
+          + `<div class="rec-pop-sub">${esc2(r.village || '')}<br>${when}</div>`
+          + `<button class="rec-pop-open" type="button">查看 / 编辑</button></div>`,
+          { maxWidth: 210, minWidth: 150 }
+        );
+        if (typeof m.on === 'function') {
+          m.on('popupopen', (e) => {
+            const node = e && e.popup && typeof e.popup.getElement === 'function' ? e.popup.getElement() : null;
+            const btn = node && typeof node.querySelector === 'function' ? node.querySelector('.rec-pop-open') : null;
+            if (btn && onOpen) btn.onclick = () => onOpen(r);
+          });
+        }
+      } else {
+        m.bindTooltip(`<b>${title}</b><br>${r.village || ''}<br>${when}`, { direction: 'top' });
+        if (onOpen && typeof m.on === 'function') m.on('click', () => onOpen(r));
+      }
       markersLayer.addLayer(m);
     });
   }

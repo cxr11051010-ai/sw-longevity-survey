@@ -246,7 +246,7 @@ if (fs.existsSync(wfPath)) {
  * ------------------------------------------------------------ */
 section('10. 缓存版本：SW 已升级以便客户端更新');
 const sw = fs.readFileSync(path.join(APP, 'sw.js'), 'utf8');
-ok('SW 版本号已升级到 v2.0.0', /cskc-v2\.0\.0/.test(sw));
+ok('SW 版本号已升级到 v2.1.0', /cskc-v2\.1\.0/.test(sw));
 ok('SW 含 skipWaiting', /skipWaiting/.test(sw));
 ok('SW 含 clients.claim', /clients\.claim/.test(sw));
 ok('SW 预缓存 css/app.css', /\.\/css\/app\.css/.test(sw));
@@ -312,7 +312,7 @@ if (fs.existsSync(pkgPath)) {
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
   ok('package.json 有 cap:patch 脚本', /patch-android\.js/.test(pkg.scripts['cap:patch'] || ''));
   ok('cap:sync 串上补丁（本地构包同样生效）', /cap:patch|patch-android\.js/.test(pkg.scripts['cap:sync'] || ''));
-  ok('version 已升到 2.0.0', pkg.version === '2.0.0', pkg.version);
+  ok('version 已升到 2.1.0', pkg.version === '2.1.0', pkg.version);
 }
 
 if (fs.existsSync(capPath)) {
@@ -343,6 +343,76 @@ if (fs.existsSync(wfPath)) {
     }
   }
   ok('app 内所有 $("#id") 选择器都有对应元素', missing.length === 0, missing.join('; '));
+}
+
+/* ------------------------------------------------------------
+ * 12. v2.1 新功能契约：多人访谈入口
+ *     现场一户常有几位老人，必须能方便地连续建档，
+ *     而不是每录一位都要从零重填户信息。
+ * ------------------------------------------------------------ */
+section('12. v2.1：多人访谈入口');
+
+const IV_IDS = ['#home-interview', '#iv-today', '#iv-total', '#iv-last', '#iv-new', '#iv-again', '#iv-hint',
+  '#records-new-iv', '#records-same-house'];
+for (const id of IV_IDS) {
+  const bare = id.slice(1);
+  ok(`访谈入口 ${id} 仍存在`, new RegExp(`id="${bare}"`).test(html));
+}
+ok('问卷详情页提供「同户再录一位」', /detail-add-resp/.test(appJs) && /同一户再录/.test(appJs));
+ok('路由支持 clone（同户新建一份）', /clone\//.test(appJs) && /args\[1\] === 'clone'/.test(appJs));
+ok('clone 时清空受访者姓名、保留户信息', /values\.resp_name = ''/.test(appJs));
+ok('工作台卡片统计今日/累计访谈人数', /renderInterviewCard/.test(appJs) && /iv-today/.test(appJs));
+ok('CSS 有访谈卡片样式', /\.iv-card\s*\{/.test(css));
+ok('CSS 有记录页工具条样式', /\.rec-toolbar\s*\{/.test(css));
+
+/* ------------------------------------------------------------
+ * 13. v2.1 新功能契约：样点现场照片 + 地图缩略图标记
+ * ------------------------------------------------------------ */
+section('13. v2.1：样点照片与地图缩略图');
+
+const WP_PHOTO_IDS = ['#wp-photo-btn', '#wp-photo-add', '#wp-photo-input', '#wp-photo-file', '#wp-photo-preview'];
+for (const id of WP_PHOTO_IDS) {
+  const bare = id.slice(1);
+  ok(`样点照片 ${id} 仍存在`, new RegExp(`id="${bare}"`).test(html));
+}
+{
+  const maps = fs.readFileSync(path.join(APP, 'js', 'maps.js'), 'utf8');
+  ok('地图用照片作样点标记（.rec-pin-photo）', /rec-pin-photo/.test(maps));
+  ok('地图缩略图按引用判断后才释放 blob URL', /_thumbRef/.test(maps) && /releaseThumbUrls/.test(maps));
+  ok('带照片的标记用 popup 展示图片', /bindPopup/.test(maps) && /rec-pop/.test(maps));
+  ok('app.js 构建样点缩略图缓存', /async function ensureThumbs/.test(appJs));
+  ok('样点保存时把照片写入 media', /qid: 'waypoint'/.test(appJs));
+  ok('详情页可给样点补拍照片', /appendWaypointPhotos/.test(appJs) && /detail-add-photo/.test(appJs));
+  ok('CSS 有样点照片网格样式', /\.wp-photo-grid\s*\{/.test(css));
+  ok('CSS 有照片标记样式', /\.rec-pin-photo\s*\{/.test(css));
+}
+
+/* ------------------------------------------------------------
+ * 14. v2.1 新功能契约：长问卷可自由翻页、可跳过必填
+ * ------------------------------------------------------------ */
+section('14. v2.1：问卷自由翻页与软校验');
+
+ok('问卷页有章节导航容器 #form-nav', /id="form-nav"/.test(html));
+{
+  const headIdx = html.indexOf('class="form-head"');
+  const navIdx = html.indexOf('id="form-nav"');
+  const bodyIdx = html.indexOf('id="form-body"');
+  ok('导航条置于问卷头部内（随头部一起吸顶）', headIdx > -1 && navIdx > headIdx && navIdx < bodyIdx);
+}
+ok('点章节直接跳转（不校验）', /function renderFormNav/.test(appJs) && /w\.sectionIdx = i/.test(appJs));
+ok('导航条标出每节完成度', /sectionStat/.test(appJs) && /nav-chip/.test(appJs));
+ok('「下一步」改为软校验（可跳过）', /本部分还有/.test(appJs) && /先跳过/.test(appJs));
+ok('允许多次确认后以「不完整」状态提交', /incomplete = true/.test(appJs));
+ok('记录带 incomplete / missingCount 标记', /incomplete,/.test(appJs) && /missingCount/.test(appJs));
+ok('详情页显著提示不完整记录', /detail-flag/.test(appJs));
+ok('CSS 有章节导航样式', /\.nav-chip\s*\{/.test(css));
+{
+  const exp = fs.readFileSync(path.join(APP, 'js', 'export.js'), 'utf8');
+  ok('问卷 CSV 导出含「完整性」列', /'完整性'/.test(exp));
+}
+{
+  const fjs = fs.readFileSync(path.join(APP, 'js', 'forms.js'), 'utf8');
+  ok('forms.js 导出完成度判定函数', /isQuestionVisible, questionHasValue/.test(fjs));
 }
 
 console.log('\n=========================');

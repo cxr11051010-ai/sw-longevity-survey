@@ -14,6 +14,8 @@ const App = (() => {
     wizard: null,          // {formId, values, sectionIdx, recordId, isEdit}
     installEvt: null,
     recordsCache: [],
+    thumbs: null,          // { recordId: 缩略图URL }（地图标记用，仅样点）
+    thumbsSig: '',         // 缩略图缓存签名（记录变化时重建）
     track: { recording: false, points: [], startTime: 0, lastSaveTs: 0, timerId: null },
   };
 
@@ -151,6 +153,37 @@ const App = (() => {
     $('#home-date').textContent = `${month}月${date}日 · ${week}`;
     const allCount = $('#all-count');
     if (allCount) allCount.textContent = recs.length;
+    renderInterviewCard(recs);
+  }
+
+  /* ---- 访谈登记卡片：一户多位受访者的连续建档入口 ---- */
+  function renderInterviewCard(recs) {
+    const qs = (recs || []).filter((r) => r.type === 'questionnaire');
+    const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+    const todayEl = $('#iv-today');
+    const totalEl = $('#iv-total');
+    if (!todayEl || !totalEl) return;
+    todayEl.textContent = qs.filter((r) => r.createdAt >= dayStart.getTime()).length;
+    totalEl.textContent = qs.length;
+
+    const last = qs.slice().sort((a, b) => b.createdAt - a.createdAt)[0];
+    const btn = $('#iv-again');
+    const hint = $('#iv-hint');
+    if (!last) {
+      $('#iv-last').textContent = '尚未开始访谈';
+      btn.disabled = true;
+      delete btn.dataset.src;
+      btn.textContent = '↻ 同一户再录一位';
+      if (hint) hint.textContent = '点「新建访谈」开始第一份问卷；一户有多位老人时，之后可用「同一户再录一位」快速建档。';
+      return;
+    }
+    const hh = (last.data && last.data.hhid) || '';
+    const rs = (last.data && last.data.resp_name) || '';
+    $('#iv-last').textContent = `最近：${[hh, rs].filter(Boolean).join(' · ') || last.title}（${fmtTime(last.createdAt)}）`;
+    btn.disabled = false;
+    btn.dataset.src = last.id;
+    btn.textContent = `↻ 再录一位（${hh || '同一户'}）`;
+    if (hint) hint.textContent = '同一户还有别的老人要访谈，点右边按钮即可带入户编号与村组信息新建一份，只改受访者姓名。';
   }
 
   function updateOnlineBadge() {
@@ -287,15 +320,40 @@ const App = (() => {
   }
 
   /* ---------------- 地图页 ---------------- */
+
+  /** 样点缩略图：按记录签名缓存，避免每次进地图都重新解码 blob */
+  async function ensureThumbs(records) {
+    const sig = records
+      .filter((r) => r.type === 'waypoint')
+      .map((r) => r.id + ':' + (r.updatedAt || r.createdAt))
+      .join('|');
+    if (state.thumbs && state.thumbsSig === sig) return state.thumbs;
+    const thumbs = {};
+    for (const r of records) {
+      if (r.type !== 'waypoint') continue;
+      try {
+        const meds = await DB.media.byRecord(r.id);
+        const photo = (meds || []).find((m) => m.kind === 'photo' && m.blob);
+        if (photo) thumbs[r.id] = URL.createObjectURL(photo.blob);
+      } catch (e) { /* 单条失败不影响其它标记 */ }
+    }
+    state.thumbs = thumbs;
+    state.thumbsSig = sig;
+    return thumbs;
+  }
+
   async function enterMap() {
     if (!state.mapInited) {
       await Maps.init($('#map-div'), {});
       state.mapInited = true;
-      Maps.refreshMarkers(state.recordsCache, (r) => navigate('#/record/' + r.id));
       Geo.onChange((pos) => { Maps.updateGps(pos, false); });
     }
     setTimeout(() => Maps.getMap().invalidateSize(), 60);
-    Maps.refreshMarkers(state.recordsCache, (r) => navigate('#/record/' + r.id));
+    // 每次都从库里取最新记录：刚保存的样点/照片必须立刻出现在地图上
+    const recs = await DB.records.all();
+    state.recordsCache = recs;
+    const thumbs = await ensureThumbs(recs);
+    Maps.refreshMarkers(recs, (r) => navigate('#/record/' + r.id), { thumbs });
     if (Geo.last) Maps.updateGps(Geo.last, false);
     Maps.refreshTrack(state.track.recording ? state.track.points : null);
     $('#map-key-warn').style.display = Maps.hasKey() ? 'none' : '';
@@ -501,6 +559,9 @@ const App = (() => {
       <div><div class="detail-title">${esc(r.title || '')}</div>
       <div class="detail-sub">${tm.name} · ${fmtTime(r.createdAt)} · ${r.synced ? '已同步' : '未同步'}</div></div>
     </div>`;
+    if (r.type === 'questionnaire' && r.incomplete) {
+      body += `<div class="detail-flag">⚠ 不完整记录：提交时缺 ${r.missingCount || '若干'} 项必填，建议回访补录</div>`;
+    }
     if (r.gps) {
       body += `<div class="detail-gps">📍 ${r.gps.lat.toFixed(6)}, ${r.gps.lng.toFixed(6)}（±${Math.round(r.gps.acc || 0)}m）${r.gps.alt != null ? ` · 海拔${Math.round(r.gps.alt)}m` : ''}</div>`;
     }
@@ -524,6 +585,8 @@ const App = (() => {
         Forms.renderSection(secBox, form, sec.questions, values, { mode: 'view' });
         body += `<h3 class="detail-sec">${esc(sec.title)}</h3>` + secBox.innerHTML;
       }
+      body += `<button class="btn btn-primary btn-block" id="detail-add-resp" type="button">👥 为同一户再录一位受访者</button>
+        <div class="hint" style="margin-top:8px">一户有多位老人时用这个按钮：自动带入户编号、县乡村组与调查信息，只需改受访者姓名。</div>`;
     } else if (r.type === 'note') {
       body += `<div class="detail-note">${esc(r.data.text || '').replace(/\n/g, '<br>')}</div>`;
     } else if (r.type === 'photo') {
@@ -542,7 +605,18 @@ const App = (() => {
       if (r.data.caption) body += `<div class="detail-note">${esc(r.data.caption)}</div>`;
       if (r.data.duration) body += `<div class="hint">时长 ${Media.fmtDuration(r.data.duration)}</div>`;
     } else if (r.type === 'waypoint') {
+      const wpMedia = (await DB.media.byRecord(r.id)).filter((m) => m.kind === 'photo');
       body += `<div class="detail-note"><b>${esc(r.data.wname || '')}</b>（${esc(r.data.wtype || '样点')}）<br>${esc(r.data.note || '')}</div>`;
+      if (wpMedia.length) {
+        body += `<h3 class="detail-sec">现场照片（${wpMedia.length} 张）</h3><div class="detail-photo-grid">`;
+        wpMedia.forEach((m) => { body += `<img src="${URL.createObjectURL(m.blob)}" alt="">`; });
+        body += '</div>';
+      } else {
+        body += '<div class="hint">该样点还没有现场照片。</div>';
+      }
+      body += `<button class="btn btn-outline btn-block" id="detail-add-photo" type="button">📷 添加现场照片</button>
+        <input id="detail-photo-input" type="file" accept="image/*" capture="environment" multiple style="display:none">
+        <div class="hint" style="margin-top:8px">照片会立即存入该样点，并显示在地图的样点标记上（点标记即见）。</div>`;
     } else if (r.type === 'track') {
       const km = ((r.data.distance || 0) / 1000).toFixed(2);
       body += `<div class="detail-note">轨迹点数 ${r.data.points.length} · 距离 ${km} km · 时长 ${Media.fmtDuration(r.data.duration || 0)}</div>`;
@@ -594,12 +668,37 @@ const App = (() => {
     return idx === 0 ? '调查信息' : `${['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'][idx - 1] || idx}、${form.sections[idx - 1].title}`;
   }
 
+  /**
+   * 路由形态：
+   *   #/form/<formId>                 新建一份问卷
+   *   #/form/<formId>/edit/<recordId> 编辑已有问卷
+   *   #/form/<formId>/clone/<recordId> 为同一户的【另一位受访者】建档
+   *                                    （带入户编号与村组信息，只需改姓名）
+   */
   async function enterForm(args) {
     const formId = args[0] || ACTIVE_FORM_ID;
     const form = FORMS[formId];
     if (!form) { toast('未找到该表单'); navigate('#/home'); return; }
     const editId = args[1] === 'edit' ? args[2] : null;
+    const cloneId = args[1] === 'clone' ? args[2] : null;
     $('#form-formtitle').textContent = form.title + '（' + form.version + '版）';
+
+    if (cloneId) {
+      const src = await DB.records.get(cloneId);
+      if (!src) { toast('来源记录不存在'); navigate('#/records'); return; }
+      const values = {};
+      prefillMetaDefaults(values, form);
+      (form.meta || []).forEach((m) => {
+        if (src.data && src.data[m.id] != null && src.data[m.id] !== '') values[m.id] = src.data[m.id];
+      });
+      // 新受访者：姓名必须重填，其余户信息沿用
+      values.resp_name = '';
+      values.survey_date = new Date().toISOString().slice(0, 10);
+      state.wizard = { formId, values, sectionIdx: 0, recordId: null, isEdit: false, cloneFrom: src.id };
+      renderWizardSection();
+      toast(`已带入户编号 ${values.hhid || '（原记录未填）'}，请填写新受访者姓名`, 4000);
+      return;
+    }
 
     if (editId) {
       const rec = await DB.records.get(editId);
@@ -614,7 +713,7 @@ const App = (() => {
       // 草稿恢复
       const draft = await DB.kv.get('draft_' + formId, null);
       const values = {};
-      prefillMetaDefaults(values);
+      prefillMetaDefaults(values, form);
       if (draft && draft.values && Object.keys(draft.values).length > 1) {
         if (confirm(`检测到 ${fmtTime(draft.savedAt)} 保存的未完成草稿，是否恢复？\n（取消则重新开始）`)) {
           Object.assign(values, draft.values);
@@ -629,8 +728,8 @@ const App = (() => {
     renderWizardSection();
   }
 
-  function prefillMetaDefaults(values) {
-    const form = ACTIVE_FORM;
+  function prefillMetaDefaults(values, formArg) {
+    const form = formArg || ACTIVE_FORM;
     const p = state.profile;
     (form.meta || []).forEach((m) => {
       if (m.defaultFrom === 'county' && p.county) values[m.id] = p.county;
@@ -654,6 +753,54 @@ const App = (() => {
     }, 800);
   }
 
+  /** 单节完成度：done=必填齐全；partial=填了一些但缺必填；empty=基本没动 */
+  function sectionStat(form, idx, values) {
+    let filled = 0, reqMissing = 0;
+    formSectionQuestions(form, idx).forEach((q) => {
+      if (!Forms.isQuestionVisible(q, values)) return;
+      if (Forms.questionHasValue(q, values)) filled++;
+      else if (q.required) reqMissing++;
+    });
+    return { filled, reqMissing, state: reqMissing === 0 ? 'done' : (filled ? 'partial' : 'empty') };
+  }
+
+  /**
+   * 章节导航条：问卷有 75 题、9 个部分，现场不可能一口气填完。
+   * 点任意一节直接跳过去，不做任何校验 —— 填到哪算哪，最后统一提交。
+   */
+  function renderFormNav() {
+    const w = state.wizard;
+    if (!w) return;
+    const form = FORMS[w.formId];
+    const total = form.sections.length + 1;
+    const nav = $('#form-nav');
+    if (!nav) return;
+    nav.innerHTML = '';
+    for (let i = 0; i < total; i++) {
+      const st = sectionStat(form, i, w.values);
+      const sec = i === 0 ? null : form.sections[i - 1];
+      const shortName = i === 0 ? '调查信息' : (sec.short || sec.title);
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'nav-chip ' + st.state + (i === w.sectionIdx ? ' active' : '');
+      chip.title = formSectionTitle(form, i)
+        + (st.reqMissing ? `（缺 ${st.reqMissing} 项必填）` : (i === 0 ? '' : '（已填完整）'));
+      chip.dataset.sec = String(i);
+      chip.innerHTML = `<span class="nav-idx">${i + 1}</span><span class="nav-name">${esc(shortName)}</span>`
+        + (st.state === 'partial' ? '<span class="nav-dot"></span>' : '');
+      chip.addEventListener('click', () => {
+        w.sectionIdx = i;
+        renderWizardSection();
+        window.scrollTo(0, 0);
+      });
+      nav.appendChild(chip);
+    }
+    const active = nav.querySelector('.nav-chip.active');
+    if (active && typeof active.scrollIntoView === 'function') {
+      try { active.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) { /* jsdom 等环境降级 */ }
+    }
+  }
+
   function renderWizardSection() {
     const w = state.wizard;
     const form = FORMS[w.formId];
@@ -664,10 +811,11 @@ const App = (() => {
     const host = $('#form-body');
     Forms.renderSection(host, form, qs, w.values, {
       mode: 'edit',
-      onChange: () => scheduleDraftSave(),
+      onChange: () => { scheduleDraftSave(); renderFormNav(); },
     });
     $('#form-prev').style.visibility = w.sectionIdx === 0 ? 'hidden' : 'visible';
     $('#form-next').textContent = w.sectionIdx === total - 1 ? '✓ 提交问卷' : '下一步 →';
+    renderFormNav();
   }
 
   function findQuestionSection(form, qid) {
@@ -678,6 +826,38 @@ const App = (() => {
     return form.sections.findIndex((s) => s.questions.includes(q)) + 1;
   }
 
+  function clearSectionErrors() {
+    $$('#form-body .q-card').forEach((c) => c.classList.remove('q-error'));
+  }
+
+  function markSectionErrors(errors) {
+    clearSectionErrors();
+    errors.forEach((e) => {
+      const card = $(`#form-body .q-card[data-qid="${e.qid}"]`);
+      if (card) card.classList.add('q-error');
+    });
+  }
+
+  function scrollToFirstError() {
+    const card = $('#form-body .q-card.q-error');
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  /** 跳到某道题所在的部分并高亮它 */
+  function jumpToQuestion(form, qid) {
+    const w = state.wizard;
+    w.sectionIdx = findQuestionSection(form, qid);
+    renderWizardSection();
+    setTimeout(() => {
+      const card = $(`#form-body .q-card[data-qid="${qid}"]`);
+      if (card) { card.classList.add('q-error'); card.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    }, 100);
+  }
+
+  /**
+   * 「下一步」= 软校验：必填没填完不再硬卡住，而是问一句。
+   * 现场经常要先跳着问（老人答不上来的先空着），最后再回头补。
+   */
   async function wizardNext() {
     const w = state.wizard;
     const form = FORMS[w.formId];
@@ -687,19 +867,16 @@ const App = (() => {
     const v = w.values;
     const res = Forms.validate(subForm, v);
     if (!res.ok) {
-      toast(res.errors[0].msg, 3000);
-      const first = host => host.querySelector('.q-card.q-error');
-      // 标红未填题
-      $$('#form-body .q-card').forEach((c) => c.classList.remove('q-error'));
-      res.errors.forEach((e) => {
-        const card = $(`#form-body .q-card[data-qid="${e.qid}"]`);
-        if (card) card.classList.add('q-error');
-      });
-      const firstCard = $('#form-body .q-card.q-error');
-      if (firstCard) firstCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      return;
+      markSectionErrors(res.errors);
+      const head = res.errors.slice(0, 3).map((e) => '· ' + e.msg).join('\n');
+      const more = res.errors.length > 3 ? `\n…另有 ${res.errors.length - 3} 项` : '';
+      const goOn = confirm(`本部分还有 ${res.errors.length} 项必填未填：\n${head}${more}\n\n`
+        + '点「确定」= 先跳过，稍后回来补（顶部章节条可直达任意部分）\n'
+        + '点「取消」= 留在本页继续填');
+      if (!goOn) { scrollToFirstError(); return; }
+      toast('已跳过，记得回来补填', 2400);
     }
-    $$('#form-body .q-card').forEach((c) => c.classList.remove('q-error'));
+    clearSectionErrors();
     if (w.sectionIdx < total - 1) {
       w.sectionIdx++;
       renderWizardSection();
@@ -720,18 +897,21 @@ const App = (() => {
   async function submitQuestionnaire() {
     const w = state.wizard;
     const form = FORMS[w.formId];
-    // 全量校验
+    // 全量校验：先劝补填，实在填不齐（老人拒答/中途离场）也允许存为「不完整」
     const res = Forms.validate(form, w.values);
+    let incomplete = false;
     if (!res.ok) {
-      const goSec = findQuestionSection(form, res.errors[0].qid);
-      if (!confirm(`还有 ${res.errors.length} 项必填未完成，第一项是：\n${res.errors[0].msg}\n\n是否跳转去补填？（取消则放弃提交）`)) return;
-      w.sectionIdx = goSec;
-      renderWizardSection();
-      setTimeout(() => {
-        const card = $(`#form-body .q-card[data-qid="${res.errors[0].qid}"]`);
-        if (card) { card.classList.add('q-error'); card.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
-      }, 100);
-      return;
+      const goFix = confirm(`还有 ${res.errors.length} 项必填未完成。\n第一项：${res.errors[0].msg}\n\n`
+        + '点「确定」= 立即跳去补填（推荐）\n'
+        + '点「取消」= 选择是否先存为「不完整」记录');
+      if (goFix) { jumpToQuestion(form, res.errors[0].qid); return; }
+      const force = confirm(`要以「不完整」状态提交吗？\n\n`
+        + `该记录会被标记为「不完整（缺 ${res.errors.length} 项）」，`
+        + '导出的问卷表里单独有一列可以筛出来，方便二次回访补录。\n\n'
+        + '点「确定」= 提交不完整记录\n'
+        + '点「取消」= 放弃提交，继续填写');
+      if (!force) { jumpToQuestion(form, res.errors[0].qid); return; }
+      incomplete = true;
     }
     // GPS
     const pos = await Geo.snapshot(50, 5000);
@@ -743,10 +923,12 @@ const App = (() => {
       rec.data = data;
       rec.updatedAt = now;
       rec.synced = false;
+      rec.incomplete = incomplete;
+      rec.missingCount = incomplete ? res.errors.length : 0;
       rec.village = [data.county, data.township, data.village].filter(Boolean).join('') || rec.village;
       rec.title = `${data.hhid || ''} ${data.resp_name || ''}`.trim() || rec.title;
       await DB.records.put(rec);
-      toast('问卷已更新');
+      toast(incomplete ? '问卷已更新（不完整）' : '问卷已更新');
     } else {
       recordId = uid();
       const rec = {
@@ -756,12 +938,15 @@ const App = (() => {
         title: `${data.hhid || '问卷'} ${data.resp_name || ''}`.trim() || '问卷记录',
         village: [data.county, data.township, data.village].filter(Boolean).join(''),
         data,
+        incomplete,
+        missingCount: incomplete ? res.errors.length : 0,
+        cloneFrom: w.cloneFrom || null,
         gps: pos ? { lat: pos.lat, lng: pos.lng, acc: pos.acc, alt: pos.alt, ts: pos.ts } : null,
         createdAt: now, updatedAt: now, synced: false,
       };
       await DB.records.put(rec);
       await DB.kv.set('draft_' + w.formId, null);
-      toast('问卷已提交 ✓');
+      toast(incomplete ? '已提交（标记为不完整）' : '问卷已提交 ✓');
     }
     // 保存附件照片
     for (const key of Object.keys(w.values)) {
@@ -925,12 +1110,97 @@ const App = (() => {
   }
 
   /* —— 样点 —— */
+  /* 现场照片：保存前暂存在内存，点「保存样点」时才落库；
+     `qid` 统一用 'waypoint'，「记录详情」与地图缩略图都按它取图。 */
+  let wpPhotos = [];
+
+  function renderWpPhotos() {
+    const box = $('#wp-photo-preview');
+    if (!box) return;
+    box.innerHTML = '';
+    if (!wpPhotos.length) {
+      const empty = document.createElement('div');
+      empty.className = 'wp-photo-empty';
+      empty.textContent = '尚未添加照片';
+      box.appendChild(empty);
+      return;
+    }
+    wpPhotos.forEach((p, i) => {
+      const cell = document.createElement('div');
+      cell.className = 'wp-photo-cell';
+      const img = document.createElement('img');
+      img.src = p.url;
+      img.alt = '';
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'wp-photo-del';
+      del.textContent = '✕';
+      del.title = '移除这张';
+      del.addEventListener('click', () => {
+        try { URL.revokeObjectURL(p.url); } catch (e) { /* ignore */ }
+        wpPhotos.splice(i, 1);
+        renderWpPhotos();
+      });
+      cell.appendChild(img);
+      cell.appendChild(del);
+      box.appendChild(cell);
+    });
+  }
+
+  /** 压缩后追加到待保存列表（与「照片采集」用同一套压缩参数） */
+  async function addWpPhotos(files) {
+    if (!files || !files.length) return;
+    let n = 0;
+    for (const f of files) {
+      if (!/^image\//.test(f.type || '')) continue;
+      try {
+        const { blob } = await Media.compressImage(f, 1600, 0.85);
+        wpPhotos.push({ blob, url: URL.createObjectURL(blob) });
+        n++;
+      } catch (e) { /* 单张失败跳过，不影响其它 */ }
+    }
+    renderWpPhotos();
+    if (n) toast(`已添加 ${n} 张照片`);
+    else toast('没有可用的图片文件');
+  }
+
   function prepWaypoint() {
+    wpPhotos.forEach((p) => { try { URL.revokeObjectURL(p.url); } catch (e) { /* ignore */ } });
+    wpPhotos = [];
+    renderWpPhotos();
     refreshWaypointGps();
   }
   function refreshWaypointGps() {
     updateMiniGps($('#wp-gps-text'));
   }
+
+  /** 给某个样点直接追加照片（详情页补拍用），并刷新其缩略图缓存 */
+  async function appendWaypointPhotos(record, files) {
+    if (!record || !files || !files.length) return;
+    const existing = await DB.media.byRecord(record.id);
+    let idx = (existing || []).length;
+    let n = 0;
+    for (const f of files) {
+      if (!/^image\//.test(f.type || '')) continue;
+      try {
+        const { blob } = await Media.compressImage(f, 1600, 0.85);
+        await DB.media.put({
+          id: `${record.id}:photo${idx++}`,
+          recordId: record.id, qid: 'waypoint', kind: 'photo',
+          name: `wp_${Exporter.timestamp()}_${idx}.jpg`, mime: blob.type || 'image/jpeg',
+          blob, size: blob.size, createdAt: Date.now(),
+        });
+        n++;
+      } catch (e) { /* 跳过坏图 */ }
+    }
+    if (!n) { toast('没有可用的图片文件'); return; }
+    const rec = await DB.records.get(record.id);
+    if (rec) { rec.updatedAt = Date.now(); await DB.records.put(rec); }
+    state.thumbsSig = '';   // 让地图缩略图缓存失效，下次进地图重建
+    toast(`已添加 ${n} 张照片`);
+    renderRecordDetail(record.id);
+  }
+
   async function saveWaypoint() {
     const name = $('#wp-name').value.trim();
     if (!name) { toast('请输入样点名称'); return; }
@@ -947,12 +1217,27 @@ const App = (() => {
     await DB.records.put({
       id, type: 'waypoint', title: name,
       village: state.profile.village || '',
-      data: { wname: name, wtype, note },
+      data: { wname: name, wtype, note, photoCount: wpPhotos.length },
       gps: { lat, lng, acc: Geo.last ? Geo.last.acc : null, alt: Geo.last ? Geo.last.alt : null, ts: Date.now() },
       createdAt: Date.now(), updatedAt: Date.now(), synced: false,
     });
+    // 现场照片：随样点一起入库（地图标记会直接用这些照片）
+    let i = 0;
+    for (const p of wpPhotos) {
+      await DB.media.put({
+        id: `${id}:photo${i}`, recordId: id, qid: 'waypoint', kind: 'photo',
+        name: `wp_${Exporter.timestamp()}_${i + 1}.jpg`, mime: p.blob.type || 'image/jpeg',
+        blob: p.blob, size: p.blob.size, createdAt: Date.now(),
+      });
+      i++;
+    }
+    const shot = wpPhotos.length;
+    wpPhotos.forEach((p) => { try { URL.revokeObjectURL(p.url); } catch (e) { /* ignore */ } });
+    wpPhotos = [];
+    renderWpPhotos();
     $('#wp-name').value = ''; $('#wp-note').value = '';
-    toast('样点已保存 ✓');
+    state.thumbsSig = '';
+    toast(shot ? `样点与 ${shot} 张照片已保存 ✓` : '样点已保存 ✓');
     navigate('#/records');
   }
 
@@ -1044,6 +1329,14 @@ const App = (() => {
 
     // 工作台
     $$('.quick-btn').forEach((b) => b.addEventListener('click', () => navigate(b.dataset.go)));
+    // 访谈登记：新建访谈 / 同一户再录一位（多入口之一）
+    $('#iv-new').addEventListener('click', () => navigate('#/form/' + ACTIVE_FORM_ID));
+    $('#iv-again').addEventListener('click', async () => {
+      const id = $('#iv-again').dataset.src;
+      const rec = id ? await DB.records.get(id) : null;
+      if (!rec) { toast('还没有访谈记录，先点「新建访谈」'); return; }
+      navigate(`#/form/${rec.formId || ACTIVE_FORM_ID}/clone/${rec.id}`);
+    });
     $('#gps-refresh').addEventListener('click', retryGps);
     $('#gps-perm-btn').addEventListener('click', askGpsPermission);
     $('#gps-perm-help').addEventListener('click', () => {
@@ -1089,11 +1382,37 @@ const App = (() => {
     });
 
     // 记录页
+    $('#records-new-iv').addEventListener('click', () => navigate('#/form/' + ACTIVE_FORM_ID));
+    $('#records-same-house').addEventListener('click', async () => {
+      const recs = (await DB.records.all()).filter((r) => r.type === 'questionnaire');
+      const last = recs.sort((a, b) => b.createdAt - a.createdAt)[0];
+      if (!last) { toast('还没有访谈记录，先点「＋ 新建访谈」'); return; }
+      navigate(`#/form/${last.formId || ACTIVE_FORM_ID}/clone/${last.id}`);
+    });
     $$('#records-filters .chip').forEach((c) => c.addEventListener('click', () => { recordFilter = c.dataset.f; renderRecordsList(); }));
     $('#records-search').addEventListener('input', (e) => { recordSearch = e.target.value.trim(); renderRecordsList(); });
 
     // 记录详情
     $('#record-del').addEventListener('click', deleteCurrentRecord);
+    // 详情页里的动态按钮（内容由 innerHTML 生成，用委托绑定）
+    $('#record-body').addEventListener('click', (e) => {
+      const hit = (sel) => e.target && e.target.closest && e.target.closest(sel);
+      if (hit('#detail-add-resp')) {
+        const r = state.currentRecord;
+        if (r) navigate(`#/form/${r.formId || ACTIVE_FORM_ID}/clone/${r.id}`);
+        return;
+      }
+      if (hit('#detail-add-photo')) {
+        const inp = $('#detail-photo-input');
+        if (inp) inp.click();
+      }
+    });
+    $('#record-body').addEventListener('change', async (e) => {
+      if (e.target && e.target.id === 'detail-photo-input') {
+        await appendWaypointPhotos(state.currentRecord, e.target.files);
+        e.target.value = '';
+      }
+    });
     $('#record-export').addEventListener('click', exportCurrentRecord);
     $('#record-edit-btn').addEventListener('click', () => {
       const r = state.currentRecord;
@@ -1114,6 +1433,11 @@ const App = (() => {
     $('#audio-save').addEventListener('click', saveAudio);
     $('#wp-gps-refresh').addEventListener('click', retryGps);
     $('#wp-save').addEventListener('click', saveWaypoint);
+    // 样点现场照片
+    $('#wp-photo-btn').addEventListener('click', () => $('#wp-photo-input').click());
+    $('#wp-photo-add').addEventListener('click', () => $('#wp-photo-file').click());
+    $('#wp-photo-input').addEventListener('change', async (e) => { await addWpPhotos(e.target.files); e.target.value = ''; });
+    $('#wp-photo-file').addEventListener('change', async (e) => { await addWpPhotos(e.target.files); e.target.value = ''; });
 
     // 设置页
     $('#profile-save').addEventListener('click', saveProfile);
@@ -1139,7 +1463,12 @@ const App = (() => {
   }
 
   /* ---------------- 启动 ---------------- */
+  let booted = false;
   async function boot() {
+    // 幂等：DOMContentLoaded 在某些 WebView / 自动化环境里可能触发多次，
+    // 重复执行会重复绑定事件（表现为「一次操作加两张照片」这类诡异问题）。
+    if (booted) return;
+    booted = true;
     await loadProfile();
     bindEvents();
     window.addEventListener('hashchange', renderRoute);

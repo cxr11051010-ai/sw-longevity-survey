@@ -40,6 +40,9 @@ npm-debug.log*
 yarn-error.log*
 __pycache__/
 *.pyc
+# 各种临时转存（脚本输出、诊断记录），以 _ 开头
+_*.txt
+_out_*.txt
 
 # ---------- 已废弃的旧工程（视觉改版已并入 app/） ----------
 glass-notes/

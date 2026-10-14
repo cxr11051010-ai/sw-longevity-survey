@@ -47,7 +47,7 @@ const Exporter = (() => {
 
   function buildQuestionnaireCSV(records, form) {
     const qs = allQuestions(form);
-    const header = ['记录ID', '采集地点', '提交时间', '更新时间', '经度', '纬度', '精度m', '海拔m', '同步状态'];
+    const header = ['记录ID', '采集地点', '提交时间', '更新时间', '经度', '纬度', '精度m', '海拔m', '同步状态', '完整性'];
     const otherCols = new Set();
     records.forEach((r) => {
       Object.keys(r.data || {}).forEach((k) => { if (k.endsWith('_other')) otherCols.add(k); });
@@ -73,6 +73,7 @@ const Exporter = (() => {
           r.gps ? Math.round(r.gps.acc || 0) : '',
           r.gps && r.gps.alt != null ? Math.round(r.gps.alt) : '',
           r.synced ? '已同步' : '未同步',
+          r.incomplete ? `不完整（缺${r.missingCount || '?'}项）` : '完整',
         ];
         qs.forEach((q) => {
           let v = d[q.id];
