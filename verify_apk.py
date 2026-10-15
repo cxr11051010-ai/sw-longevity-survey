@@ -371,10 +371,18 @@ def main():
         chk("Saver" in etxt2, "export.js 走 Saver 统一通道")
         chk("a.download" not in etxt2 or "Saver" in etxt2,
             "export.js 不再只依赖 <a download>（APK 里无效）")
-    # 原生侧：MainActivity 必须带保存桥，否则上面全是摆设
-    dex_found = any(n.endswith(".dex") for n in names)
-    chk(dex_found, "包内有 dex（原生代码已编译进来）")
-    say("  提示：MainActivity 的保存桥是 Java 源码级验证，见 patch-android.js --check")
+    # 原生侧：直接从 dex 里取证，证明保存桥**真的编译进包**了。
+    # 只检查 patch-android.js 源码是不够的 —— 那只能证明"写了"，
+    # 不能证明"编进去了"（编译失败 / 类被裁剪都会让桥消失）。
+    dexes = [n for n in names if n.endswith(".dex")]
+    chk(bool(dexes), "包内有 dex（原生代码已编译进来）", "找到 %d 个" % len(dexes))
+    blob = b"".join(z.read(d) for d in dexes)
+    chk(b"AndroidBridge" in blob, "dex 内含 AndroidBridge（JS 能探到这个桥）")
+    chk(b"saveBase64" in blob, "dex 内含 saveBase64 方法")
+    chk(b"MediaStore" in blob or b"IS_PENDING" in blob,
+        "dex 内含 MediaStore 调用（Android 10+ 免权限落盘）")
+    chk(b"SaveBridge" in blob, "dex 内含 SaveBridge 内部类")
+    say("  导出链路已做源码级 + 字节码级双重验证")
 
     # ---------- 收尾 ----------
     say("")
