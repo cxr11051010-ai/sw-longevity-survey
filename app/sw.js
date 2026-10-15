@@ -6,7 +6,7 @@
  * ============================================================ */
 'use strict';
 
-const CACHE_NAME = 'cskc-v2.2.0';
+const CACHE_NAME = 'cskc-v2.3.1';
 const APP_SHELL = [
   './',
   './index.html',
