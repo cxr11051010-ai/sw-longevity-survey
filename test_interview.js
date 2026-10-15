@@ -153,25 +153,21 @@ function bootApp({ permState = 'granted' } = {}) {
   t('点第 6 个章节直接跳过去（不做必填校验）', app.$('#form-progress').textContent.trim() === '6 / 9', app.$('#form-progress').textContent);
   t('章节标题同步更新', app.$('#form-sectitle').textContent.trim().length > 2, app.$('#form-sectitle').textContent);
 
-  console.log('\n=== 2. 必填软校验：可跳过、可回头补 ===');
+  console.log('\n=== 2. v2.3 自由跳过：无必填、无标红、无弹窗 ===');
   const wiz = app.w.App.state.wizard;
   wiz.sectionIdx = 0;
   app.w.App.__renderWizardSection();
   await delay(60);
   app.$$('#form-body .in-text').forEach((i) => { i.value = ''; });
 
-  app.w.__confirmAnswer = false;             // 用户选「留在本页」
+  app.w.__confirmAnswer = false;             // 即使「用户想留下」，也不该被拦住
   app.$('#form-next').click();
   await delay(100);
-  t('选择留下 → 仍停在第1屏', app.$('#form-progress').textContent.trim() === '1 / 9', app.$('#form-progress').textContent);
-  t('未填题被标红', app.$$('#form-body .q-card.q-error').length > 0);
+  t('v2.3 · 全部清空后仍可直接前进', app.$('#form-progress').textContent.trim() === '2 / 9', app.$('#form-progress').textContent);
+  t('v2.3 · 不再标红未填题', app.$$('#form-body .q-card.q-error').length === 0);
+  t('v2.3 · 页面里没有必填星号', app.$$('#form-body .q-req').length === 0);
 
-  app.w.__confirmAnswer = true;              // 用户选「先跳过」
-  app.$('#form-next').click();
-  await delay(100);
-  t('确认跳过 → 前进到第2屏', app.$('#form-progress').textContent.trim() === '2 / 9', app.$('#form-progress').textContent);
-
-  console.log('\n=== 3. 提交：未填完可存为「不完整」并留痕 ===');
+  console.log('\n=== 3. 提交：缺项只记录、不拦截 ===');
   const form = app.w.FORMS.changshou_202607;
   form.meta.forEach((m) => { wiz.values[m.id] = m.id === 'survey_date' ? '2026-10-14' : '测试'; });
   wiz.values.hhid = 'GXB-2026-001';
@@ -180,8 +176,7 @@ function bootApp({ permState = 'granted' } = {}) {
   app.w.App.__renderWizardSection();
   await delay(60);
   t('末屏按钮为「提交问卷」', /提交问卷/.test(app.$('#form-next').textContent), app.$('#form-next').textContent);
-  // 三次确认：① 本节必填没填完，跳过？→ 是；② 跳去补填？→ 不；③ 存为「不完整」？→ 是
-  app.w.__confirmQueue = [true, false, true];
+  // v2.3：不需要任何 confirm，一次点击直接落库
   app.$('#form-next').click();
   await delay(500);
   {
@@ -191,7 +186,7 @@ function bootApp({ permState = 'granted' } = {}) {
     t('记录被标记为不完整', q && q.incomplete === true);
     t('记录带缺项数量', q && q.missingCount > 0, q && String(q.missingCount));
     t('提交后跳到详情页', /#\/record\//.test(app.w.location.hash), app.w.location.hash);
-    t('详情页显著提示不完整', /不完整记录/.test(app.$('#record-body').textContent));
+    t('详情页提示未填题数（措辞已中性化）', /题未填/.test(app.$('#record-body').textContent));
     t('详情页提供「同户再录一位」', !!app.$('#detail-add-resp'));
   }
 

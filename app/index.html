@@ -87,11 +87,11 @@
             <button id="iv-new" class="btn btn-primary">＋ 新建访谈</button>
             <button id="iv-again" class="btn btn-outline" disabled>↻ 同一户再录一位</button>
           </div>
-          <div class="hint" id="iv-hint">一户有多位老人时，点「同一户再录一位」会自动带入户编号、县乡村组与调查信息，只需改受访者姓名。</div>
+          <div class="hint" id="iv-hint">点「新建访谈」可选择访谈对象：<b>长寿老人本人</b>、<b>家属/照护者</b>、<b>村干部</b>。一户有多位受访者时用「同一户再录一位」自动带入户编号与村组信息。</div>
         </div>
 
         <div class="quick-grid">
-          <button class="quick-btn" data-go="#/form/changshou_202607"><span class="qi">📋</span><span>问卷</span></button>
+          <button class="quick-btn" id="quick-survey"><span class="qi">📋</span><span>访谈问卷</span></button>
           <button class="quick-btn" data-go="#/note"><span class="qi">📝</span><span>笔记</span></button>
           <button class="quick-btn" data-go="#/photo"><span class="qi">📷</span><span>照片</span></button>
           <button class="quick-btn" data-go="#/audio"><span class="qi">🎙️</span><span>语音</span></button>
@@ -333,11 +333,14 @@
         </div>
         <div id="audio-tip" class="hint"></div>
         <button id="audio-record-btn" class="btn btn-primary btn-block big">🎙️ 开始录音</button>
+        <div id="audio-rec-hint" class="hint" style="display:none">录音中请勿离开本页面。每 5 秒自动保存一次，中途中断也能保住大部分。</div>
         <div id="audio-result" style="display:none">
+          <div id="audio-saved-badge" class="audio-saved-badge" style="display:none">✅ 录音已自动保存，可安全离开</div>
           <audio id="audio-player" controls class="detail-audio"></audio>
           <div id="audio-duration" class="hint"></div>
-          <div class="field"><label>说明（选填）</label><input id="audio-caption" class="in-text" type="text" placeholder="如：老人讲述家族长寿故事"></div>
-          <button id="audio-save" class="btn btn-primary btn-block">保存语音（自动附带GPS与时间）</button>
+          <div class="field"><label>说明（选填，可稍后在记录详情里补充）</label><input id="audio-caption" class="in-text" type="text" placeholder="如：老人讲述家族长寿故事"></div>
+          <button id="audio-save" class="btn btn-outline btn-block">💾 保存说明并返回</button>
+          <button id="audio-discard" class="btn btn-danger btn-block" style="margin-top:8px">🗑 丢弃这段录音</button>
         </div>
       </section>
 
@@ -391,6 +394,18 @@
     </nav>
 
     <div id="toast" class="toast"></div>
+  </div>
+
+  <!-- 访谈对象选择浮层（v2.3：老人 / 家属 / 村干部 多入口） -->
+  <div id="pick-form" class="pick-mask" style="display:none">
+    <div class="pick-card" role="dialog" aria-label="选择访谈对象">
+      <div class="pick-head">
+        <span class="pick-title">选择访谈对象</span>
+        <button id="pick-close" class="pick-x" aria-label="关闭">✕</button>
+      </div>
+      <div class="pick-sub">不同对象对应不同提纲，可只填其中一部分，随时返回继续。</div>
+      <div id="pick-list" class="pick-list"></div>
+    </div>
   </div>
 
   <script src="./lib/leaflet.js"></script>

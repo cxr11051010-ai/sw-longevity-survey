@@ -34,15 +34,22 @@ const Media = (() => {
     });
   }
 
-  /** 语音录制器：自动挑选可用编码（安卓 webm/opus，iOS mp4/aac） */
+  /** 语音录制器：自动挑选可用编码（安卓 webm/opus，iOS mp4/aac）
+   *
+   * v2.3.1 起支持**录制中增量落盘**：构造时传 onChunk，每次拿到新音频分片
+   * 都会回调一次，调用方据此把片段写进 IndexedDB。
+   * 这样 App 被系统杀掉 / 手机没电时，已录的部分不会全丢。
+   */
   class Recorder {
-    constructor() {
+    constructor(opts) {
       this.stream = null;
       this.recorder = null;
       this.chunks = [];
       this.startTime = 0;
       this.timerId = null;
       this.mime = null;
+      this.onChunk = (opts && opts.onChunk) || null;
+      this.savedChunks = 0;   // 已通过 onChunk 上交的分片数
     }
     static supportedMimes() {
       const list = [
@@ -57,14 +64,29 @@ const Media = (() => {
     static available() {
       return !!(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
     }
-    async start() {
+    /** 把已录分片打包成 Blob（不停止录音，用于中途落盘/恢复） */
+    snapshotBlob() {
+      const type = this.mime ? this.mime.split(';')[0] : 'audio/webm';
+      return new Blob(this.chunks, { type });
+    }
+    async start(onChunk) {
       if (!Recorder.available()) throw new Error('此设备不支持语音录制');
+      if (onChunk) this.onChunk = onChunk;
       this.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mimes = Recorder.supportedMimes();
       this.mime = mimes[0] || '';
       this.recorder = new MediaRecorder(this.stream, this.mime ? { mimeType: this.mime } : undefined);
       this.chunks = [];
-      this.recorder.ondataavailable = (e) => { if (e.data && e.data.size) this.chunks.push(e.data); };
+      this.savedChunks = 0;
+      this.recorder.ondataavailable = (e) => {
+        if (!e.data || !e.data.size) return;
+        this.chunks.push(e.data);
+        // 交给调用方落盘。回调抛错不能影响录音本身，所以吞掉异常。
+        if (this.onChunk) {
+          try { this.onChunk(this.snapshotBlob(), this.chunks.length); } catch (err) { /* 忽略 */ }
+          this.savedChunks = this.chunks.length;
+        }
+      };
       this.recorder.start(1000);
       this.startTime = Date.now();
     }
@@ -84,6 +106,18 @@ const Media = (() => {
         };
         this.recorder.stop();
       });
+    }
+    /** 放弃录音：停掉麦克风且不产出结果 */
+    abort() {
+      try {
+        if (this.recorder && this.recorder.state !== 'inactive') {
+          this.recorder.onstop = null;
+          this.recorder.ondataavailable = null;
+          this.recorder.stop();
+        }
+        if (this.stream) this.stream.getTracks().forEach((t) => t.stop());
+      } catch (e) { /* 忽略 */ }
+      this.chunks = [];
     }
   }
 

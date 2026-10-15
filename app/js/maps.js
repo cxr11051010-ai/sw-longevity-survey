@@ -465,5 +465,8 @@ const Maps = (() => {
     enableDrawRect, disableDrawRect,
     getMap, getCurrentKind, getBBox, TYPE_STYLE,
     DEFAULT_TDT_KEY,
+    // v2.3：给详情页迷你地图用 —— 同样带 IndexedDB 离线瓦片缓存，
+    // 不再依赖 navigator.onLine，野外离线也能看到轨迹底图。
+    makeCached, tileUrl,
   };
 })();

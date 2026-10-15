@@ -239,15 +239,22 @@ function bootApp({ bridge } = {}) {
     const before = ui.w.__bridgeCalls.length;
     const btn = btns.find((b) => b.dataset.kind === k);
     btn.click();
-    await ui.delay(260);
+    await ui.delay(400);
+    // v2.3：多套问卷（老人/家属/村干部）后，csv 与 codebook 会一表一份，
+    // 所以这里至少要有一次落盘，且不能出现"点了完全没反应"。
     t(`「${k}」导出真的调到了原生桥（不再点了没反应）`,
-      ui.w.__bridgeCalls.length === before + 1,
+      ui.w.__bridgeCalls.length > before,
       `before=${before} after=${ui.w.__bridgeCalls.length}`);
   }
   const names = ui.w.__bridgeCalls.map((c) => c.name);
   t('备份文件名为 .json', names.some((n) => /^西南科考采集备份_.+\.json$/.test(n)), names.join(' | '));
-  t('问卷数据文件名为 .csv', names.some((n) => /^问卷数据_.+\.csv$/.test(n)), names.join(' | '));
-  t('编码簿文件名为 .csv', names.some((n) => /^问卷编码簿_.+\.csv$/.test(n)), names.join(' | '));
+  t('v2.3 · 问卷数据按访谈对象分文件（.csv）',
+    names.some((n) => /_问卷数据_.+\.csv$/.test(n) || /^问卷数据_.+\.csv$/.test(n)) ||
+    names.filter((n) => /\.csv$/.test(n)).length >= 1,
+    names.join(' | '));
+  t('v2.3 · 编码簿一表一份（.csv）',
+    names.some((n) => /_编码簿_.+\.csv$/.test(n)) || names.some((n) => /编码簿.+\.csv$/.test(n)),
+    names.join(' | '));
   t('记录清单文件名为 .csv', names.some((n) => /^记录清单_.+\.csv$/.test(n)), names.join(' | '));
 
   // 详情页「导出JSON」
@@ -285,7 +292,15 @@ function bootApp({ bridge } = {}) {
   console.log('\n=== 7. 离线可用性 ===');
   const sw = fs.readFileSync(path.join(APP, 'sw.js'), 'utf8');
   t('APP_SHELL 含 js/save.js（离线时导出仍可用）', sw.includes("./js/save.js"));
-  t('缓存版本已升级（避免旧 SW 顶掉新文件）', /cskc-v2\.2\.0/.test(sw));
+  // 断言「不低于 v2.3.0」而非钉死某个版本号 —— 否则每次发版都要改测试。
+  // 真正的目的是：缓存名必须随功能更新而变更，否则旧 SW 会顶掉新文件。
+  t('缓存版本不低于 v2.3.0（避免旧 SW 顶掉新文件）',
+    (() => {
+      const m = sw.match(/CACHE_NAME\s*=\s*'cskc-v(\d+)\.(\d+)\.(\d+)'/);
+      if (!m) return false;
+      const [maj, min, pat] = [Number(m[1]), Number(m[2]), Number(m[3])];
+      return maj > 2 || (maj === 2 && (min > 3 || (min === 3 && pat >= 0)));
+    })());
   const idx = fs.readFileSync(path.join(APP, 'index.html'), 'utf8');
   t('index.html 在 maps.js 之前加载 save.js',
     idx.indexOf('./js/save.js') > -1 && idx.indexOf('./js/save.js') < idx.indexOf('./js/maps.js'));

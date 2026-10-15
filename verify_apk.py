@@ -50,8 +50,8 @@ REPORT = os.path.join(WORK, "apk_verify.txt")
 
 PKG = "cn.workbuddy.swlongevity.survey"
 APP_NAME = "西南科考采集v2.0"
-VERSION_NAME = "2.2.0"
-VERSION_CODE = 220
+VERSION_NAME = "2.3.1"
+VERSION_CODE = 231
 
 # 必须声明的运行时权限（缺一条 = 对应功能在 WebView 里静默失败）
 REQUIRED_PERMS = [

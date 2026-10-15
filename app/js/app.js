@@ -174,7 +174,7 @@ const App = (() => {
       btn.disabled = true;
       delete btn.dataset.src;
       btn.textContent = '↻ 同一户再录一位';
-      if (hint) hint.textContent = '点「新建访谈」开始第一份问卷；一户有多位老人时，之后可用「同一户再录一位」快速建档。';
+      if (hint) hint.textContent = '点「新建访谈」可选择访谈对象：长寿老人本人、家属/照护者、村干部。一户有多位受访者时用「同一户再录一位」自动带入户编号与村组信息。';
       return;
     }
     const hh = (last.data && last.data.hhid) || '';
@@ -370,12 +370,144 @@ const App = (() => {
 
   function trackElapsed() { return Math.round((Date.now() - state.track.startTime) / 1000); }
 
-  function startTrack() {
-    if (!Geo.last) { toast(Geo.hint || '尚未获得GPS定位，请稍候', 3200); return; }
-    state.track.recording = true;
-    state.track.points = [{ lat: Geo.last.lat, lng: Geo.last.lng, t: Date.now(), acc: Geo.last.acc }];
-    state.track.startTime = Date.now();
-    state.track.lastSaveTs = Date.now();
+  /* ---------------- 轨迹持久化（v2.3 离线可靠性核心） ----------------
+   * 背景：原实现把 points 只放在内存里，只等 stopTrack() 才写库。
+   * 野外常见的情形是：记录两小时后 App 被系统杀掉、手机没电、
+   * 手机进水重启 —— 内存里的点全没了，几百米甚至几公里的轨迹白记。
+   *
+   * 现在改为「增量落盘」：每采到一个点，节流 5 秒写一次 DB.kv。
+   * GPS 本身靠卫星，不需要网络，所以这条路在完全离线时照常工作。
+   * App 冷启动时若发现残留的活跃轨迹，直接问用户是否续记。
+   */
+  const TRACK_KV = 'active_track';
+  const TRACK_FLUSH_MS = 5000;
+  let _trackFlushTimer = null;
+
+  /** 节流写盘：避免每个 GPS 点都触发一次 IndexedDB 事务 */
+  function scheduleTrackFlush(force) {
+    if (!state.track.recording) return;
+    if (_trackFlushTimer && !force) return;
+    if (force) {
+      if (_trackFlushTimer) { clearTimeout(_trackFlushTimer); _trackFlushTimer = null; }
+      return flushTrackNow();
+    }
+    _trackFlushTimer = setTimeout(() => { _trackFlushTimer = null; flushTrackNow(); }, TRACK_FLUSH_MS);
+  }
+
+  /**
+   * 落盘一次。返回 true 表示确实写成功了。
+   * 首次调用可能撞上 IndexedDB 还没 open 完（DB.open 是异步的），
+   * 所以这里不能让异常静默溜走 —— 调用方需要知道成没成。
+   */
+  async function flushTrackNow() {
+    if (!state.track.recording) return false;
+    try {
+      await DB.kv.set(TRACK_KV, {
+        points: state.track.points,
+        startTime: state.track.startTime,
+        savedAt: Date.now(),
+      });
+      state.track.persisted = state.track.points.length;
+      return true;
+    } catch (e) {
+      // 写盘失败不打断采集，内存里仍然是完整的；等下一次节流再试
+      state.track.flushFailures = (state.track.flushFailures || 0) + 1;
+      state.track.lastFlushError = (e && e.message) || String(e);
+      return false;
+    }
+  }
+
+  /**
+   * 首次落盘：带几次重试。
+   * 现场最常见的是刚进 App 就点「记录轨迹」，这时 IndexedDB 可能还在打开。
+   * 不重试的话，用户点完立刻把手机塞回口袋（锁屏）就可能丢掉这几十米。
+   */
+  async function flushTrackWithRetry(attempts) {
+    const max = attempts || 3;
+    for (let i = 0; i < max; i++) {
+      if (await flushTrackNow()) return true;
+      await new Promise((r) => setTimeout(r, 120 * (i + 1)));
+    }
+    return false;
+  }
+
+  async function clearTrackKV() {
+    try { await DB.kv.set(TRACK_KV, null); } catch (e) { /* ignore */ }
+  }
+
+  /** 冷启动时检查有没有「上次没结束」的轨迹 */
+  async function recoverTrackIfAny() {
+    // 关键守卫：如果用户已经点了「记录轨迹」（启动探测是延迟执行的，
+    // 手快的人完全可能在探测跑到之前就开始记录），
+    // 这时 KV 里那份 active_track 是【当前正在采集的】，绝不能当成残留清掉。
+    if (state.track.recording) return false;
+
+    let saved = null;
+    try { saved = await DB.kv.get(TRACK_KV, null); } catch (e) { saved = null; }
+    // 二次守卫：读 KV 是异步的，期间用户可能刚好点了开始记录
+    if (state.track.recording) return false;
+
+    if (!saved || !Array.isArray(saved.points) || saved.points.length < 2) {
+      if (saved) await clearTrackKV();
+      return false;
+    }
+    const n = saved.points.length;
+    const dist = trackDistance(saved.points);
+    const dur = saved.savedAt && saved.startTime ? Math.round((saved.savedAt - saved.startTime) / 1000) : 0;
+    const when = saved.savedAt ? new Date(saved.savedAt).toLocaleString('zh-CN') : '上次';
+    const go = confirm(
+      `检测到一段未结束的轨迹：\n\n`
+      + `· 采集于 ${when}\n`
+      + `· ${n} 个轨迹点 / ${(dist / 1000).toFixed(2)} km / 约 ${Media.fmtDuration(dur)}\n\n`
+      + '点「确定」= 继续接着记录（新点追加到后面）\n'
+      + '点「取消」= 保存为一条独立轨迹记录，然后清空'
+    );
+    if (go) {
+      state.track.recording = true;
+      state.track.points = saved.points;
+      state.track.startTime = saved.startTime || Date.now();
+      state.track.lastSaveTs = Date.now();
+      state.track.persisted = n;
+      attachTrackWatcher();
+      state.track.timerId = setInterval(updateTrackUI, 1000);
+      Maps.refreshTrack(state.track.points);
+      updateTrackUI();
+      await flushTrackWithRetry();   // 恢复后立即续上落盘链，避免重启又丢
+      toast(`已恢复轨迹，继续记录（${n} 个点）`, 3000);
+      return true;
+    }
+    await saveTrackRecord(saved.points, saved.startTime);
+    await clearTrackKV();
+    toast('上次的轨迹已保存到记录列表', 3200);
+    return true;
+  }
+
+  function trackDistance(pts) {
+    let d = 0;
+    for (let i = 1; i < pts.length; i++) d += Geo.distance(pts[i - 1], pts[i]);
+    return d;
+  }
+
+  /** 抽出来供 stopTrack 与崩溃恢复共用 */
+  async function saveTrackRecord(pts, startTime) {
+    const duration = startTime ? Math.round((Date.now() - startTime) / 1000) : 0;
+    const dist = trackDistance(pts);
+    const rec = {
+      id: uid(),
+      type: 'track',
+      title: `轨迹 ${new Date(pts[0].t || Date.now()).toLocaleDateString('zh-CN')} `
+        + `${Media.fmtDuration(duration)} / ${(dist / 1000).toFixed(2)}km`,
+      village: state.profile.village || '',
+      data: { points: pts, distance: Math.round(dist), duration },
+      gps: { lat: pts[0].lat, lng: pts[0].lng, acc: pts[0].acc || null, alt: null, ts: pts[0].t },
+      createdAt: pts[0].t || Date.now(), updatedAt: Date.now(), synced: false,
+    };
+    await DB.records.put(rec);
+    return { rec, dist, duration };
+  }
+
+  /** GPS 订阅：startTrack 与恢复路径共用 */
+  function attachTrackWatcher() {
     Geo.onChange((p) => {
       if (!state.track.recording) return;
       const lastP = state.track.points[state.track.points.length - 1];
@@ -384,41 +516,47 @@ const App = (() => {
         state.track.points.push({ lat: p.lat, lng: p.lng, t: Date.now(), acc: p.acc });
         state.track.lastSaveTs = Date.now();
         Maps.refreshTrack(state.track.points);
+        scheduleTrackFlush();          // v2.3：增量落盘
       }
     });
+  }
+
+  function startTrack() {
+    if (!Geo.last) { toast(Geo.hint || '尚未获得GPS定位，请稍候', 3200); return; }
+    state.track.recording = true;
+    state.track.points = [{ lat: Geo.last.lat, lng: Geo.last.lng, t: Date.now(), acc: Geo.last.acc }];
+    state.track.startTime = Date.now();
+    state.track.lastSaveTs = Date.now();
+    attachTrackWatcher();
     state.track.timerId = setInterval(updateTrackUI, 1000);
     Maps.refreshTrack(state.track.points);
     updateTrackUI();
-    toast('开始记录轨迹');
+    // 首次落盘必须 await（带重试）：用户很可能点完就走（甚至立刻锁屏），
+    // 不 await 的话这次写入有可能还没提交事务就被系统挂起。
+    flushTrackWithRetry().then((ok) => {
+      toast(ok ? '开始记录轨迹（已自动保存，离线可用）'
+        : '开始记录轨迹（本地写入稍后重试，请勿立即退出）', 2800);
+    });
   }
 
   async function stopTrack() {
     if (!state.track.recording) return;
     state.track.recording = false;
     clearInterval(state.track.timerId);
+    if (_trackFlushTimer) { clearTimeout(_trackFlushTimer); _trackFlushTimer = null; }
     const pts = state.track.points;
-    const duration = Math.round((Date.now() - state.track.startTime) / 1000);
-    let dist = 0;
-    for (let i = 1; i < pts.length; i++) dist += Geo.distance(pts[i - 1], pts[i]);
     if (pts.length < 2) {
       toast('轨迹点太少，未保存');
       Maps.refreshTrack(null);
       updateTrackUI();
+      await clearTrackKV();
       return;
     }
-    const rec = {
-      id: uid(),
-      type: 'track',
-      title: `轨迹 ${new Date().toLocaleDateString('zh-CN')} ${Media.fmtDuration(duration)} / ${(dist / 1000).toFixed(2)}km`,
-      village: state.profile.village || '',
-      data: { points: pts, distance: Math.round(dist), duration },
-      gps: { lat: pts[0].lat, lng: pts[0].lng, acc: pts[0].acc || null, alt: null, ts: pts[0].t },
-      createdAt: Date.now(), updatedAt: Date.now(), synced: false,
-    };
-    await DB.records.put(rec);
+    const { dist } = await saveTrackRecord(pts, state.track.startTime);
+    await clearTrackKV();
     Maps.refreshTrack(null);
     updateTrackUI();
-    toast(`轨迹已保存：${(dist / 1000).toFixed(2)} km`);
+    toast(`轨迹已保存：${(dist / 1000).toFixed(2)} km（${pts.length} 个点）`, 3200);
   }
 
   /* ---------------- 离线地图管理 ---------------- */
@@ -533,10 +671,13 @@ const App = (() => {
     }
     list.innerHTML = filtered.map((r) => {
       const tm = TYPE_META[r.type] || TYPE_META.note;
+      // v2.3：问卷记录标出访谈对象，多套问卷混排时一眼可辨
+      const tag = (r.type === 'questionnaire' && r.formId && FORMS[r.formId] && r.formId !== ACTIVE_FORM_ID)
+        ? `<span class="rec-formtag">${esc(formShortName(r.formId))}</span>` : '';
       return `<div class="rec-item" data-id="${r.id}">
         <div class="rec-icon" style="background:${(Maps.TYPE_STYLE[r.type] || Maps.TYPE_STYLE.note).color}">${tm.icon}</div>
         <div class="rec-main">
-          <div class="rec-title">${esc(r.title || tm.name)}</div>
+          <div class="rec-title">${esc(r.title || tm.name)}${tag}</div>
           <div class="rec-sub">${esc(r.village || '')} · ${fmtTime(r.createdAt)}${r.gps ? ' · 📍' : ''}</div>
         </div>
         <div class="rec-sync ${r.synced ? 'ok' : ''}" title="${r.synced ? '已同步' : '未同步'}"></div>
@@ -554,13 +695,15 @@ const App = (() => {
     if (!r) { box.innerHTML = '<div class="empty">记录不存在</div>'; return; }
     state.currentRecord = r;
     const tm = TYPE_META[r.type] || TYPE_META.note;
+    const formLabel = (r.type === 'questionnaire' && r.formId && FORMS[r.formId])
+      ? ' · ' + FORMS[r.formId].title : '';
     let body = `<div class="detail-head">
       <span class="rec-icon big" style="background:${(Maps.TYPE_STYLE[r.type] || Maps.TYPE_STYLE.note).color}">${tm.icon}</span>
       <div><div class="detail-title">${esc(r.title || '')}</div>
-      <div class="detail-sub">${tm.name} · ${fmtTime(r.createdAt)} · ${r.synced ? '已同步' : '未同步'}</div></div>
+      <div class="detail-sub">${tm.name}${esc(formLabel)} · ${fmtTime(r.createdAt)} · ${r.synced ? '已同步' : '未同步'}</div></div>
     </div>`;
     if (r.type === 'questionnaire' && r.incomplete) {
-      body += `<div class="detail-flag">⚠ 不完整记录：提交时缺 ${r.missingCount || '若干'} 项必填，建议回访补录</div>`;
+      body += `<div class="detail-flag">ⓘ 有 ${r.missingCount || '若干'} 题未填（已按现状保存，可随时回来补录）</div>`;
     }
     if (r.gps) {
       body += `<div class="detail-gps">📍 ${r.gps.lat.toFixed(6)}, ${r.gps.lng.toFixed(6)}（±${Math.round(r.gps.acc || 0)}m）${r.gps.alt != null ? ` · 海拔${Math.round(r.gps.alt)}m` : ''}</div>`;
@@ -630,12 +773,11 @@ const App = (() => {
     if (r.type === 'track' && r.data.points.length >= 2 && Maps.hasKey()) {
       const mini = L.map('detail-mini-map', { zoomControl: false, attributionControl: false });
       const conf = Maps.LAYERS.vec;
-      // 迷你地图直接在线加载（详情查看通常在有网环境）
-      if (navigator.onLine && Maps.hasKey()) {
-        const key = Maps.getKey();
-        L.tileLayer(`https://t0.tianditu.gov.cn/DataServer?T=vec_w&x={x}&y={y}&l={z}&tk=${key}`, { maxZoom: 18 }).addTo(mini);
-        L.tileLayer(`https://t0.tianditu.gov.cn/DataServer?T=cva_w&x={x}&y={y}&l={z}&tk=${key}`, { maxZoom: 18 }).addTo(mini);
-      }
+      // v2.3：改用带 IndexedDB 缓存的图层。原先这里是裸 L.tileLayer，
+      // 且用 `navigator.onLine` 决定要不要加载 —— 野外离线时轨迹底图就是一片空白。
+      // 现在与主地图走同一套缓存：有网自动下载并缓存，无网读缓存，都没数据才留白。
+      Maps.makeCached('vec', conf.base, { zIndex: 1 }).addTo(mini);
+      Maps.makeCached('vec', conf.label, { zIndex: 2 }).addTo(mini);
       L.polyline(pts, { color: '#C62828', weight: 4 }).addTo(mini);
       mini.fitBounds(L.latLngBounds(pts).pad(0.2));
     }
@@ -660,13 +802,69 @@ const App = (() => {
     toast(res.ok ? '已导出 · ' + res.message : '保存失败：' + res.message, res.ok ? 3000 : 5000);
   }
 
+  /* ---------------- 访谈对象选择器（v2.3） ---------------- */
+  /**
+   * 「＋ 新建访谈」不再直接进长寿老人问卷，而是先选对象：
+   * 老人本人 / 家属照护者 / 村干部。三者共用同一套表单引擎与存储。
+   * 之前直接跳 changshou_202607，导致家属和干部没入口。
+   */
+  function openFormPicker() {
+    const list = $('#pick-list');
+    if (!list) return;
+    const forms = listForms();
+    list.innerHTML = '';
+    forms.forEach((f) => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'pick-item';
+      item.style.borderLeftColor = f.color || '#2E7D32';
+      item.dataset.formId = f.id;
+      item.innerHTML =
+        `<span class="pick-ic" style="background:${(f.color || '#2E7D32')}22">${f.icon || '📋'}</span>`
+        + '<span class="pick-body">'
+        + `<span class="pick-name">${esc(f.title)}`
+        + (f.badge ? `<span class="pick-badge">${esc(f.badge)}</span>` : '')
+        + '</span>'
+        + `<span class="pick-desc">${esc(f.desc || '')}</span>`
+        + `<span class="pick-meta">${esc(f.countLabel || '')} · ${f.sectionCount} 个部分</span>`
+        + '</span>'
+        + '<span class="pick-arrow">›</span>';
+      item.addEventListener('click', () => {
+        closeFormPicker();
+        navigate('#/form/' + f.id);
+      });
+      list.appendChild(item);
+    });
+    $('#pick-form').style.display = '';
+  }
+
+  function closeFormPicker() {
+    const el = $('#pick-form');
+    if (el) el.style.display = 'none';
+  }
+
   /* ---------------- 问卷向导 ---------------- */
   function formSectionQuestions(form, idx) {
-    if (idx === 0) return form.meta.map((m) => Object.assign({}, m, { required: m.required }));
+    if (idx === 0) return form.meta || [];
     return form.sections[idx - 1].questions;
   }
   function formSectionTitle(form, idx) {
     return idx === 0 ? '调查信息' : `${['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'][idx - 1] || idx}、${form.sections[idx - 1].title}`;
+  }
+
+  /**
+   * 记录标题：不同表单的主标识字段不同（老人看户编号+姓名，干部看村名+职务）。
+   * form.nameKey 优先，其次 hhid+resp_name，最后回落到表单名 + 时间。
+   */
+  function recordTitle(form, data, fallback) {
+    if (form && form.nameKey && data[form.nameKey]) {
+      const extra = form.nameKey2 && data[form.nameKey2] ? ' ' + data[form.nameKey2] : '';
+      return String(data[form.nameKey]).trim() + extra;
+    }
+    const t = `${data.hhid || ''} ${data.resp_name || ''}`.trim();
+    if (t) return t;
+    if (form && form.title) return form.title;
+    return fallback || '记录';
   }
 
   /**
@@ -755,15 +953,24 @@ const App = (() => {
   }
 
   /** 单节完成度：done=必填齐全；partial=填了一些但缺必填；empty=基本没动 */
+  /**
+   * v2.3：章节状态不再看 required，只看「填了多少」。
+   *   done    = 当前可见题全部填了
+   *   partial = 填了一部分（可以随时走）
+   *   empty   = 还没动
+   * 未填数用 blank 表示，仅作提示，不影响导航。
+   */
   function sectionStat(form, idx, values) {
-    let filled = 0, reqMissing = 0;
+    let filled = 0, blank = 0;
     formSectionQuestions(form, idx).forEach((q) => {
       if (!Forms.isQuestionVisible(q, values)) return;
       if (Forms.questionHasValue(q, values)) filled++;
-      else if (q.required) reqMissing++;
+      else blank++;
     });
-    return { filled, reqMissing, state: reqMissing === 0 ? 'done' : (filled ? 'partial' : 'empty') };
+    const state = blank === 0 ? 'done' : (filled ? 'partial' : 'empty');
+    return { filled, blank, reqMissing: blank, state };
   }
+
 
   /**
    * 章节导航条：问卷有 75 题、9 个部分，现场不可能一口气填完。
@@ -785,7 +992,7 @@ const App = (() => {
       chip.type = 'button';
       chip.className = 'nav-chip ' + st.state + (i === w.sectionIdx ? ' active' : '');
       chip.title = formSectionTitle(form, i)
-        + (st.reqMissing ? `（缺 ${st.reqMissing} 项必填）` : (i === 0 ? '' : '（已填完整）'));
+        + (st.blank ? `（还有 ${st.blank} 题空着）` : (i === 0 ? '' : '（已填完整）'));
       chip.dataset.sec = String(i);
       chip.innerHTML = `<span class="nav-idx">${i + 1}</span><span class="nav-name">${esc(shortName)}</span>`
         + (st.state === 'partial' ? '<span class="nav-dot"></span>' : '');
@@ -827,6 +1034,10 @@ const App = (() => {
     return form.sections.findIndex((s) => s.questions.includes(q)) + 1;
   }
 
+  /**
+   * v2.3：以下三个函数保留为「高亮」用途（不再用于报错拦截）。
+   * 详情页/回顾模式下用 hlUnanswered 把没填的题淡显出来，方便回访补录。
+   */
   function clearSectionErrors() {
     $$('#form-body .q-card').forEach((c) => c.classList.remove('q-error'));
   }
@@ -844,7 +1055,7 @@ const App = (() => {
     if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
-  /** 跳到某道题所在的部分并高亮它 */
+  /** 跳到某道题所在的部分并高亮它（回访补录时用） */
   function jumpToQuestion(form, qid) {
     const w = state.wizard;
     w.sectionIdx = findQuestionSection(form, qid);
@@ -856,34 +1067,32 @@ const App = (() => {
   }
 
   /**
-   * 「下一步」= 软校验：必填没填完不再硬卡住，而是问一句。
-   * 现场经常要先跳着问（老人答不上来的先空着），最后再回头补。
+   * 「下一步」= v2.3 起完全不拦人。
+   * 所有题目都可跳过（老人拒答、家属不掌握情况都很常见，硬拦只会逼出假数据）。
+   * 未填项只在页面顶部给一条轻提示，不弹 confirm。
    */
   async function wizardNext() {
     const w = state.wizard;
     const form = FORMS[w.formId];
     const total = form.sections.length + 1;
-    const qs = formSectionQuestions(form, w.sectionIdx);
-    const subForm = { meta: [], sections: [{ questions: qs }] };
-    const v = w.values;
-    const res = Forms.validate(subForm, v);
-    if (!res.ok) {
-      markSectionErrors(res.errors);
-      const head = res.errors.slice(0, 3).map((e) => '· ' + e.msg).join('\n');
-      const more = res.errors.length > 3 ? `\n…另有 ${res.errors.length - 3} 项` : '';
-      const goOn = confirm(`本部分还有 ${res.errors.length} 项必填未填：\n${head}${more}\n\n`
-        + '点「确定」= 先跳过，稍后回来补（顶部章节条可直达任意部分）\n'
-        + '点「取消」= 留在本页继续填');
-      if (!goOn) { scrollToFirstError(); return; }
-      toast('已跳过，记得回来补填', 2400);
-    }
-    clearSectionErrors();
     if (w.sectionIdx < total - 1) {
       w.sectionIdx++;
       renderWizardSection();
       window.scrollTo(0, 0);
+      maybeHintSkipped();
     } else {
       submitQuestionnaire();
+    }
+  }
+
+  /** 轻提示：当前向导里累计跳过了多少题（仅信息，不阻断） */
+  function maybeHintSkipped() {
+    const w = state.wizard;
+    if (!w) return;
+    const form = FORMS[w.formId];
+    const res = Forms.validate(form, w.values);
+    if (!res.ok && res.errors.length) {
+      toast(`已跳过 ${res.errors.length} 题未填，可随时回来补`, 2000);
     }
   }
 
@@ -898,22 +1107,10 @@ const App = (() => {
   async function submitQuestionnaire() {
     const w = state.wizard;
     const form = FORMS[w.formId];
-    // 全量校验：先劝补填，实在填不齐（老人拒答/中途离场）也允许存为「不完整」
+    // v2.3：不拦截。缺项只记录 missingCount，供导出时筛选回访，绝不强迫补齐。
     const res = Forms.validate(form, w.values);
-    let incomplete = false;
-    if (!res.ok) {
-      const goFix = confirm(`还有 ${res.errors.length} 项必填未完成。\n第一项：${res.errors[0].msg}\n\n`
-        + '点「确定」= 立即跳去补填（推荐）\n'
-        + '点「取消」= 选择是否先存为「不完整」记录');
-      if (goFix) { jumpToQuestion(form, res.errors[0].qid); return; }
-      const force = confirm(`要以「不完整」状态提交吗？\n\n`
-        + `该记录会被标记为「不完整（缺 ${res.errors.length} 项）」，`
-        + '导出的问卷表里单独有一列可以筛出来，方便二次回访补录。\n\n'
-        + '点「确定」= 提交不完整记录\n'
-        + '点「取消」= 放弃提交，继续填写');
-      if (!force) { jumpToQuestion(form, res.errors[0].qid); return; }
-      incomplete = true;
-    }
+    const incomplete = !res.ok;
+    const missing = res.errors.length;
     // GPS
     const pos = await Geo.snapshot(50, 5000);
     const data = JSON.parse(JSON.stringify(w.values, (k, v) => (k.endsWith('_photo') ? undefined : v)));
@@ -925,29 +1122,29 @@ const App = (() => {
       rec.updatedAt = now;
       rec.synced = false;
       rec.incomplete = incomplete;
-      rec.missingCount = incomplete ? res.errors.length : 0;
+      rec.missingCount = missing;
       rec.village = [data.county, data.township, data.village].filter(Boolean).join('') || rec.village;
-      rec.title = `${data.hhid || ''} ${data.resp_name || ''}`.trim() || rec.title;
+      rec.title = recordTitle(form, data, rec.title);
       await DB.records.put(rec);
-      toast(incomplete ? '问卷已更新（不完整）' : '问卷已更新');
+      toast(incomplete ? `问卷已更新（缺 ${missing} 项，可回访补录）` : '问卷已更新 ✓');
     } else {
       recordId = uid();
       const rec = {
         id: recordId,
         type: 'questionnaire',
         formId: w.formId,
-        title: `${data.hhid || '问卷'} ${data.resp_name || ''}`.trim() || '问卷记录',
+        title: recordTitle(form, data, '问卷记录'),
         village: [data.county, data.township, data.village].filter(Boolean).join(''),
         data,
         incomplete,
-        missingCount: incomplete ? res.errors.length : 0,
+        missingCount: missing,
         cloneFrom: w.cloneFrom || null,
         gps: pos ? { lat: pos.lat, lng: pos.lng, acc: pos.acc, alt: pos.alt, ts: pos.ts } : null,
         createdAt: now, updatedAt: now, synced: false,
       };
       await DB.records.put(rec);
       await DB.kv.set('draft_' + w.formId, null);
-      toast(incomplete ? '已提交（标记为不完整）' : '问卷已提交 ✓');
+      toast(incomplete ? `已提交（缺 ${missing} 项，可回访补录）` : '问卷已提交 ✓');
     }
     // 保存附件照片
     for (const key of Object.keys(w.values)) {
@@ -1033,8 +1230,27 @@ const App = (() => {
     navigate('#/records');
   }
 
-  /* —— 语音 —— */
+  /* —— 语音 ——
+   *
+   * v2.3.1 修复（野外实测反馈：点了保存但记录里没有）：
+   *
+   * 旧实现的致命问题 —— saveAudio() 里 `await Geo.snapshot(80, 4000)` 最长阻塞 4 秒，
+   * 而这 4 秒里音频只存在于内存的 `$('#audio-result')._res`，页面无任何"保存中"反馈；
+   * 若期间用户离开页面、或 Promise 因故 reject，函数直接中断且异常被完全吞掉
+   * （绑定处没有 .catch），最终 DB 里一个字都没写，录音随内存回收永久消失。
+   *
+   * 新实现三条原则：
+   *   1. 音频先落盘，GPS 后补 —— 拿到 blob 立即写 DB，绝不先等定位；
+   *   2. 停止即保存 —— 点「停止」就自动入库，不再依赖第二次手动确认；
+   *   3. 录制中增量落盘 —— 每 1 秒分片回调 + 5 秒批量写 KV，
+   *      App 被杀/断电后可恢复大部分录音（与轨迹的持久化策略一致）。
+   */
   let recorder = null;
+
+  const AUDIO_KV = 'active_recording';
+  const AUDIO_FLUSH_MS = 5000;
+  let _audioDraft = null;      // { id, blob, mime, ext, duration, startedAt, savedAt }
+  let _audioFlushTimer = null;
 
   /** 把麦克风失败翻译成现场人员能照做的提示 */
   function micErrorText(e) {
@@ -1053,10 +1269,118 @@ const App = (() => {
   }
   function prepAudio() {
     updateMiniGps($('#audio-gps'));
-    $('#audio-result').style.display = 'none';
-    $('#audio-record-btn').textContent = '🎙️ 开始录音';
+    if (!recorder) {
+      $('#audio-result').style.display = 'none';
+      $('#audio-rec-hint').style.display = 'none';
+      $('#audio-record-btn').textContent = '🎙️ 开始录音';
+    }
     $('#audio-record-btn').disabled = !Media.Recorder.available();
     $('#audio-tip').textContent = Media.Recorder.available() ? '' : '此设备/浏览器不支持录音，请使用手机Chrome或Safari';
+  }
+
+  /** 录制中增量落盘：把当前已录内容写进 KV，中断后可恢复 */
+  async function flushAudioDraft(force) {
+    if (!recorder || !recorder.recorder) return false;
+    if (_audioFlushTimer && !force) return false;
+    if (force && _audioFlushTimer) { clearTimeout(_audioFlushTimer); _audioFlushTimer = null; }
+    try {
+      const blob = recorder.snapshotBlob();
+      if (!blob.size) return false;
+      _audioDraft = {
+        blob,
+        mime: recorder.mime ? recorder.mime.split(';')[0] : 'audio/webm',
+        duration: recorder.elapsed,
+        startedAt: recorder.startTime,
+        savedAt: Date.now(),
+      };
+      // KV 存 base64（结构化克隆能直接存 Blob，但为了跨版本稳妥用 base64）
+      const b64 = await Media.blobToDataURL(blob);
+      await DB.kv.set(AUDIO_KV, {
+        b64, mime: _audioDraft.mime, duration: _audioDraft.duration,
+        startedAt: _audioDraft.startedAt, savedAt: _audioDraft.savedAt,
+      });
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function scheduleAudioFlush() {
+    if (_audioFlushTimer) return;
+    _audioFlushTimer = setTimeout(() => {
+      _audioFlushTimer = null;
+      flushAudioDraft();
+    }, AUDIO_FLUSH_MS);
+  }
+
+  async function clearAudioKV() {
+    try { await DB.kv.set(AUDIO_KV, null); } catch (e) { /* 忽略 */ }
+  }
+
+  /** 冷启动检查：有没有中断未保存的录音 */
+  async function recoverAudioIfAny() {
+    if (recorder) return false;   // 正在录，KV 里那份就是当前的，不能当残留清掉
+    let saved = null;
+    try { saved = await DB.kv.get(AUDIO_KV, null); } catch (e) { saved = null; }
+    if (recorder) return false;   // 读 KV 是异步的，期间用户可能刚好点了录音
+    if (!saved || !saved.b64) return false;
+    const secs = Math.round(saved.duration || 0);
+    if (secs < 2) { await clearAudioKV(); return false; }
+    const keep = confirm(
+      `发现一段中断的录音（约 ${Media.fmtDuration(secs)}，${fmtTime(saved.startedAt || saved.savedAt)}）\n\n` +
+      '点「确定」保存为一条语音记录；点「取消」丢弃。'
+    );
+    if (keep) {
+      try {
+        const blob = Media.dataURLtoBlob(saved.b64);
+        await persistAudioRecord({ blob, mime: saved.mime, duration: secs });
+        toast('中断的录音已恢复 ✓', 3200);
+      } catch (e) {
+        toast('恢复失败：' + (e.message || e), 4000);
+        return false;
+      }
+    }
+    await clearAudioKV();
+    if (keep) renderRoute();
+    return keep;
+  }
+
+  /** 把音频写进数据库。只做落盘，不碰 UI —— 自动保存、手动保存、崩溃恢复共用。
+   *  返回记录 id。GPS 单独补写，失败不影响音频已保存这一事实。 */
+  async function persistAudioRecord(res, caption) {
+    const id = uid();
+    await DB.records.put({
+      id, type: 'audio', title: (caption || '').trim() || '语音记录',
+      village: state.profile.village || '',
+      data: { caption: (caption || '').trim(), duration: res.duration, gpsPending: true },
+      gps: null,
+      createdAt: Date.now(), updatedAt: Date.now(), synced: false,
+    });
+    const ext = res.ext || (res.mime && res.mime.includes('mp4') ? 'm4a'
+      : res.mime && res.mime.includes('ogg') ? 'ogg' : 'webm');
+    await DB.media.put({
+      id: id + ':audio', recordId: id, kind: 'audio',
+      name: `audio_${Exporter.timestamp()}.${ext}`, mime: res.mime,
+      blob: res.blob, size: res.blob.size, createdAt: Date.now(),
+    });
+    return id;
+  }
+
+  /** 补 GPS：音频已安全落盘后才执行，失败只提示不报错 */
+  async function backfillAudioGps(id) {
+    try {
+      const pos = await Geo.snapshot(80, 6000);
+      if (!pos) return false;
+      const rec = await DB.records.get(id);
+      if (!rec) return false;
+      rec.gps = { lat: pos.lat, lng: pos.lng, acc: pos.acc, alt: pos.alt, ts: pos.ts };
+      if (rec.data) delete rec.data.gpsPending;
+      rec.updatedAt = Date.now();
+      await DB.records.put(rec);
+      return true;
+    } catch (e) {
+      return false;
+    }
   }
 
   async function toggleRecord() {
@@ -1064,50 +1388,111 @@ const App = (() => {
     if (!recorder || !recorder.recorder) {
       recorder = new Media.Recorder();
       try {
-        await recorder.start();
+        await recorder.start(() => { scheduleAudioFlush(); });
       } catch (e) {
         recorder = null;
         toast(micErrorText(e));
         return;
       }
+      // 立刻落盘一次，避免刚开始就中断时一个字都没有
+      flushAudioDraft(true);
       btn.textContent = `⏹ 停止（${Media.fmtDuration(0)}）`;
+      $('#audio-rec-hint').style.display = '';
+      $('#audio-result').style.display = 'none';
       recorder._ui = setInterval(() => { btn.textContent = `⏹ 停止（${Media.fmtDuration(recorder.elapsed)}）`; }, 500);
     } else {
       clearInterval(recorder._ui);
-      const res = await recorder.stop();
+      let res = null;
+      try {
+        res = await recorder.stop();
+      } catch (e) {
+        toast('停止录音失败：' + (e.message || e), 4000);
+        recorder = null;
+        return;
+      }
       recorder = null;
+      $('#audio-rec-hint').style.display = 'none';
       btn.textContent = '🎙️ 重新录音';
-      $('#audio-result').style.display = '';
-      const url = URL.createObjectURL(res.blob);
-      $('#audio-player').src = url;
-      $('#audio-result')._res = res;
-      $('#audio-duration').textContent = `时长 ${Media.fmtDuration(res.duration)} · ${Media.humanSize(res.blob.size)}`;
+
+      // 关键：立即落盘，不再等用户点第二次按钮
+      try {
+        _audioDraft = null;
+        if (!res.blob || !res.blob.size) {
+          toast('没有录到声音，请检查麦克风后重试', 4000);
+          await clearAudioKV();
+          return;
+        }
+        const id = await persistAudioRecord(res);
+        await clearAudioKV();
+        state.lastAudioId = id;
+
+        // UI：显示已保存
+        $('#audio-result').style.display = '';
+        $('#audio-saved-badge').style.display = '';
+        const url = URL.createObjectURL(res.blob);
+        const player = $('#audio-player');
+        player.src = url;
+        $('#audio-result')._res = res;
+        $('#audio-result')._id = id;
+        $('#audio-duration').textContent = `时长 ${Media.fmtDuration(res.duration)} · ${Media.humanSize(res.blob.size)}`;
+        toast('录音已保存 ✓ 可安全离开', 3200);
+
+        // GPS 后台补写（不阻塞、失败也不影响录音已保存）
+        backfillAudioGps(id).then((got) => {
+          if (got && state.currentRecord && state.currentRecord.id === id) state.currentRecord.gps = true;
+        });
+      } catch (e) {
+        toast('保存录音失败：' + (e.message || e) + '，请重试或截图反馈', 6000);
+      }
     }
   }
 
+  /** 「保存说明并返回」：补充说明文字（音频此时已在库里） */
   async function saveAudio() {
-    const res = $('#audio-result')._res;
-    if (!res) { toast('请先录音'); return; }
+    const id = $('#audio-result')._id;
     const caption = $('#audio-caption').value.trim();
-    const pos = await Geo.snapshot(80, 4000);
-    const id = uid();
-    await DB.records.put({
-      id, type: 'audio', title: caption || '语音记录',
-      village: state.profile.village || '',
-      data: { caption, duration: res.duration },
-      gps: pos ? { lat: pos.lat, lng: pos.lng, acc: pos.acc, alt: pos.alt, ts: pos.ts } : null,
-      createdAt: Date.now(), updatedAt: Date.now(), synced: false,
-    });
-    await DB.media.put({
-      id: id + ':audio', recordId: id, kind: 'audio',
-      name: `audio_${Exporter.timestamp()}.${res.ext}`, mime: res.mime,
-      blob: res.blob, size: res.blob.size, createdAt: Date.now(),
-    });
+    if (!id) { navigate('#/records'); return; }
+    try {
+      if (caption) {
+        const rec = await DB.records.get(id);
+        if (rec) {
+          rec.title = caption;
+          rec.data = rec.data || {};
+          rec.data.caption = caption;
+          rec.updatedAt = Date.now();
+          await DB.records.put(rec);
+        }
+      }
+      $('#audio-caption').value = '';
+      $('#audio-result').style.display = 'none';
+      $('#audio-result')._res = null;
+      $('#audio-result')._id = null;
+      $('#audio-saved-badge').style.display = 'none';
+      $('#audio-record-btn').textContent = '🎙️ 开始录音';
+      toast('已保存 ✓');
+      navigate('#/records');
+    } catch (e) {
+      toast('保存说明失败：' + (e.message || e), 4000);
+    }
+  }
+
+  /** 丢弃刚录的这段（音频此前已入库，所以要连记录一起删） */
+  async function discardAudio() {
+    const id = $('#audio-result')._id;
+    if (!id) return;
+    if (!confirm('确定丢弃这段录音？删除后不可恢复。')) return;
+    try {
+      const meds = await DB.media.byRecord(id);
+      for (const m of meds) await DB.media.del(m.id);
+      await DB.records.del(id);
+    } catch (e) { /* 忽略 */ }
     $('#audio-caption').value = '';
     $('#audio-result').style.display = 'none';
     $('#audio-result')._res = null;
-    toast('语音已保存 ✓');
-    navigate('#/records');
+    $('#audio-result')._id = null;
+    $('#audio-saved-badge').style.display = 'none';
+    $('#audio-record-btn').textContent = '🎙️ 开始录音';
+    toast('已丢弃');
   }
 
   /* —— 样点 —— */
@@ -1285,18 +1670,50 @@ const App = (() => {
       } else if (kind === 'csv') {
         const recs = (await DB.records.all()).filter((r) => r.type === 'questionnaire');
         if (!recs.length) { toast('暂无问卷记录'); return; }
-        const csv = Exporter.buildQuestionnaireCSV(recs, FORMS[ACTIVE_FORM_ID]);
-        const res = await Exporter.downloadFile(`问卷数据_${Exporter.timestamp()}.csv`, new Blob([csv], { type: 'text/csv' }));
-        if (!res.ok) { toast('保存失败：' + res.message, 5000); return; }
-        toast(`已导出 ${recs.length} 份问卷 · ${res.message}`, 4000);
+        // v2.3：多套问卷分开出表。每套表结构不同，混在一张 CSV 里列会对不齐。
+        const groups = new Map();
+        for (const r of recs) {
+          const fid = r.formId || ACTIVE_FORM_ID;
+          if (!FORMS[fid]) continue;
+          if (!groups.has(fid)) groups.set(fid, []);
+          groups.get(fid).push(r);
+        }
+        if (!groups.size) { toast('没有可导出的问卷（表单定义缺失）'); return; }
+        const saved = [];
+        const failed = [];
+        for (const [fid, list] of groups) {
+          const form = FORMS[fid];
+          const csv = Exporter.buildQuestionnaireCSV(list, form);
+          const res = await Exporter.downloadFile(
+            `${formShortName(fid)}_${Exporter.timestamp()}.csv`,
+            new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })
+          );
+          if (res.ok) saved.push(`${formShortName(fid)} ${list.length}份`);
+          else failed.push(formShortName(fid) + '：' + res.message);
+        }
+        if (failed.length) toast(`部分保存失败 —— ${failed.join('；')}`, 6000);
+        else toast(`已导出 ${saved.join('、')}`, 4500);
       } else if (kind === 'codebook') {
-        const csv = Exporter.buildCodebookCSV(FORMS[ACTIVE_FORM_ID]);
-        const res = await Exporter.downloadFile(`问卷编码簿_${Exporter.timestamp()}.csv`, new Blob([csv], { type: 'text/csv' }));
-        if (!res.ok) { toast('保存失败：' + res.message, 5000); return; }
-        toast('编码簿已导出 · ' + res.message, 4000);
+        // v2.3：每套问卷一份编码簿
+        const saved = [];
+        const failed = [];
+        for (const f of listForms()) {
+          const csv = Exporter.buildCodebookCSV(FORMS[f.id]);
+          const res = await Exporter.downloadFile(
+            `${formShortName(f.id)}_编码簿_${Exporter.timestamp()}.csv`,
+            new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })
+          );
+          if (res.ok) saved.push(formShortName(f.id));
+          else failed.push(formShortName(f.id) + '：' + res.message);
+        }
+        if (failed.length) toast(`部分保存失败 —— ${failed.join('；')}`, 6000);
+        else toast(`已导出 ${saved.length} 份编码簿 · 保存在「下载」目录`, 4500);
       } else if (kind === 'index') {
         const csv = await Exporter.buildRecordsIndexCSV();
-        const res = await Exporter.downloadFile(`记录清单_${Exporter.timestamp()}.csv`, new Blob([csv], { type: 'text/csv' }));
+        const res = await Exporter.downloadFile(
+          `记录清单_${Exporter.timestamp()}.csv`,
+          new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })
+        );
         if (!res.ok) { toast('保存失败：' + res.message, 5000); return; }
         toast('记录清单已导出 · ' + res.message, 4000);
       }
@@ -1334,9 +1751,16 @@ const App = (() => {
     $('#back-btn').addEventListener('click', () => { history.length > 1 ? history.back() : navigate('#/home'); });
 
     // 工作台
-    $$('.quick-btn').forEach((b) => b.addEventListener('click', () => navigate(b.dataset.go)));
-    // 访谈登记：新建访谈 / 同一户再录一位（多入口之一）
-    $('#iv-new').addEventListener('click', () => navigate('#/form/' + ACTIVE_FORM_ID));
+    $$('.quick-btn').forEach((b) => {
+      if (b.id === 'quick-survey') { b.addEventListener('click', () => openFormPicker()); return; }
+      if (b.dataset.go) b.addEventListener('click', () => navigate(b.dataset.go));
+    });
+    // 访谈登记：新建访谈（弹出对象选择器）/ 同一户再录一位
+    $('#iv-new').addEventListener('click', () => openFormPicker());
+    $('#pick-close').addEventListener('click', closeFormPicker);
+    $('#pick-form').addEventListener('click', (e) => {
+      if (e.target && e.target.id === 'pick-form') closeFormPicker();
+    });
     $('#iv-again').addEventListener('click', async () => {
       const id = $('#iv-again').dataset.src;
       const rec = id ? await DB.records.get(id) : null;
@@ -1388,7 +1812,7 @@ const App = (() => {
     });
 
     // 记录页
-    $('#records-new-iv').addEventListener('click', () => navigate('#/form/' + ACTIVE_FORM_ID));
+    $('#records-new-iv').addEventListener('click', () => openFormPicker());
     $('#records-same-house').addEventListener('click', async () => {
       const recs = (await DB.records.all()).filter((r) => r.type === 'questionnaire');
       const last = recs.sort((a, b) => b.createdAt - a.createdAt)[0];
@@ -1433,10 +1857,14 @@ const App = (() => {
     });
 
     // 采集页
-    $('#note-save').addEventListener('click', saveNote);
-    $('#photo-save').addEventListener('click', savePhoto);
-    $('#audio-record-btn').addEventListener('click', toggleRecord);
-    $('#audio-save').addEventListener('click', saveAudio);
+    // v2.3.1：统一包一层 catch —— 旧代码裸绑定 saveAudio，Promise 一旦 reject
+    // 就是完全静默的失败（无 toast、无日志），野外丢数据却毫无感知。
+    const guarded = (fn) => () => { try { const p = fn(); if (p && p.catch) p.catch((e) => toast('操作失败：' + ((e && e.message) || e), 6000)); } catch (e) { toast('操作失败：' + ((e && e.message) || e), 6000); } };
+    $('#note-save').addEventListener('click', guarded(saveNote));
+    $('#photo-save').addEventListener('click', guarded(savePhoto));
+    $('#audio-record-btn').addEventListener('click', guarded(toggleRecord));
+    $('#audio-save').addEventListener('click', guarded(saveAudio));
+    $('#audio-discard').addEventListener('click', guarded(discardAudio));
     $('#wp-gps-refresh').addEventListener('click', retryGps);
     $('#wp-save').addEventListener('click', saveWaypoint);
     // 样点现场照片
@@ -1479,6 +1907,18 @@ const App = (() => {
     bindEvents();
     window.addEventListener('hashchange', renderRoute);
     renderRoute();
+    // v2.3：App 被系统杀掉 / 手机没电前先把轨迹落盘。
+    // visibilitychange 是移动端最可靠的「要进后台了」信号，
+    // pagehide 覆盖 iOS 上切后台不发 visibilitychange 的情况。
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') { scheduleTrackFlush(true); flushAudioDraft(true); }
+    });
+    window.addEventListener('pagehide', () => { scheduleTrackFlush(true); flushAudioDraft(true); });
+    window.addEventListener('beforeunload', () => { scheduleTrackFlush(true); flushAudioDraft(true); });
+    // 恢复上次未结束的轨迹（必须在 renderRoute 之后，UI 已就绪）
+    setTimeout(() => { recoverTrackIfAny().then((recovered) => { if (recovered) renderRoute(); }); }, 400);
+    // v2.3.1：恢复中断的录音（独立于轨迹恢复，避免互相干扰）
+    setTimeout(() => { recoverAudioIfAny(); }, 900);
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js').catch((e) => console.warn('SW注册失败', e));
     }
@@ -1494,5 +1934,23 @@ const App = (() => {
   document.addEventListener('DOMContentLoaded', boot);
 
   // 暴露少量内部函数，便于自动化测试与调试（不影响运行时行为）
-  return { state, __renderWizardSection: renderWizardSection, __toast: toast };
+  return {
+    state, __renderWizardSection: renderWizardSection, __toast: toast,
+    __flushTrackForTest: flushTrackNow,
+    __recoverTrackForTest: recoverTrackIfAny,
+    __clearTrackKVForTest: clearTrackKV,
+    // v2.3.1 录音可靠性
+    __persistAudioForTest: persistAudioRecord,
+    __flushAudioForTest: flushAudioDraft,
+    __recoverAudioForTest: recoverAudioIfAny,
+    __clearAudioKVForTest: clearAudioKV,
+    __backfillAudioGpsForTest: backfillAudioGps,
+    // 测试专用：模拟「App 被杀」——丢掉内存里的 recorder 引用而不调用 stop()，
+    // 以便验证「KV 里的草稿能被恢复」这条路径。
+    __killRecorderForTest: () => {
+      if (recorder && recorder._ui) clearInterval(recorder._ui);
+      recorder = null;
+      return true;
+    },
+  };
 })();

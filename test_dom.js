@@ -197,7 +197,7 @@ function delay(ms) { return new Promise((r) => setTimeout(r, ms)); }
   t('章节标题为 调查信息', document.querySelector('#form-sectitle').textContent === '调查信息');
   const metaCards = document.querySelectorAll('#form-body .q-card');
   t('调查信息屏渲染8个字段', metaCards.length === 8, 'got ' + metaCards.length);
-  t('必填标记存在', document.querySelectorAll('#form-body .q-req').length > 0);
+  t('v2.3 · 不再渲染必填红星', document.querySelectorAll('#form-body .q-req').length === 0);
 
   console.log('\n=== 5b. 章节导航：长问卷可自由跳转（不校验必填） ===');
   const navChips = document.querySelectorAll('#form-nav .nav-chip');
@@ -213,20 +213,16 @@ function delay(ms) { return new Promise((r) => setTimeout(r, ms)); }
   await delay(60);
   t('可跳回第1屏', document.querySelector('#form-progress').textContent.trim() === '1 / 9');
 
-  console.log('\n=== 6. 必填校验：软校验（可跳过，不再硬卡） ===');
+  console.log('\n=== 6. v2.3 校验：完全自由，无必填拦截 ===');
   // 清空所有输入后点下一步
   document.querySelectorAll('#form-body .in-text').forEach((i) => { i.value = ''; });
   window.__confirmAnswer = false;
   window.confirm = () => window.__confirmAnswer;
   document.querySelector('#form-next').click();
   await delay(80);
-  t('未填必填项时停留在第1屏', document.querySelector('#form-progress').textContent.trim() === '1 / 9', document.querySelector('#form-progress').textContent);
-  t('未填项被标红', document.querySelectorAll('#form-body .q-card.q-error').length > 0, document.querySelectorAll('#form-body .q-card.q-error').length + ' 个');
-  // 用户选择「先跳过」
-  window.__confirmAnswer = true;
-  document.querySelector('#form-next').click();
-  await delay(80);
-  t('确认后允许跳过必填（进入第2屏）', document.querySelector('#form-progress').textContent.trim() === '2 / 9', document.querySelector('#form-progress').textContent);
+  t('v2.3 · 空表也能一次点到第2屏', document.querySelector('#form-progress').textContent.trim() === '2 / 9', document.querySelector('#form-progress').textContent);
+  t('v2.3 · 未填项不再标红', document.querySelectorAll('#form-body .q-card.q-error').length === 0, document.querySelectorAll('#form-body .q-card.q-error').length + ' 个');
+  t('v2.3 · 未填项不显示红星', document.querySelectorAll('#form-body .q-req').length === 0);
   document.querySelector('#form-prev').click();
   await delay(60);
   t('跳过后仍可后退回来补填', document.querySelector('#form-progress').textContent.trim() === '1 / 9');

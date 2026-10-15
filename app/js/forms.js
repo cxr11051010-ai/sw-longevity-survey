@@ -21,16 +21,28 @@ const Forms = (() => {
     return e;
   }
 
-  /* ---------------- 校验 ---------------- */
-  /** 返回 {ok, errors:[{qid, msg}]}，只校验当前可见的必填题 */
-  function validate(form, values) {
+  /* ---------------- 校验（v2.3：软校验，永不拦截） ---------------- */
+  /**
+   * 返回 {ok, errors:[{qid, msg}]}
+   *
+   * v2.3 起语义变化：**所有题目都可跳过**。
+   * - 不再读 q.required 做拦截（schema 里的 required 仅作为历史数据保留）。
+   * - errors 的用途从「拦人」变成「提交后汇总提示」，前端不再据此阻塞流程。
+   * - meta 字段通过 opts.includeMeta 控制是否计入（默认计入，用于备份完整性提示）。
+   *
+   * 现场采访中老人拒答、中途离场、家属不掌握情况都很常见，
+   * 强制填写只会让调查员瞎编，反而污染数据。
+   */
+  function validate(form, values, opts) {
+    const o = opts || {};
     const errors = [];
-    const allQs = [...(form.meta || []), ...form.sections.flatMap((s) => s.questions)];
+    const allQs = o.onlyQuestions
+      ? [...form.sections.flatMap((s) => s.questions)]
+      : [...(form.meta || []), ...form.sections.flatMap((s) => s.questions)];
     for (const q of allQs) {
-      if (!q.required) continue;
       if (!isQuestionVisible(q, values)) continue;
       if (!questionHasValue(q, values)) {
-        errors.push({ qid: q.id, msg: `「${stripNo(q.label)}」未填写` });
+        errors.push({ qid: q.id, msg: `「${stripNo(q.label)}」未填` });
       }
     }
     return { ok: errors.length === 0, errors };
@@ -113,8 +125,8 @@ const Forms = (() => {
       box.dataset.qid = q.id;
 
       /* —— 题干 —— */
+      // v2.3：不再渲染红色星号。所有题目均为可跳过，未填只在提交时汇总提示。
       const head = el('div', 'q-head');
-      if (q.required) head.appendChild(el('span', 'q-req', '*'));
       const noBadge = q.no ? `<span class="q-no">Q${q.no}</span>` : '';
       head.appendChild(el('div', 'q-label', `${noBadge}<span>${esc(q.label)}</span>`));
       if (q.unit) head.appendChild(el('span', 'q-unit', `单位：${q.unit}`));

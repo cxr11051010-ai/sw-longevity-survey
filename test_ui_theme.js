@@ -82,7 +82,7 @@ ok('#page-title 仍存在', /id="page-title"/.test(html));
 section('2. 功能安全网：关键 class 契约完整');
 ok('.tabbar .tab 结构保留（JS 绑定导航）', /class="tabbar"/.test(html) && /class="tab active"/.test(html));
 ok('data-route 属性保留', /data-route="home"/.test(html) && /data-route="map"/.test(html));
-ok('.quick-btn + data-go 保留', /quick-btn" data-go="#\/form\//.test(html));
+ok('.quick-btn 结构保留（问卷入口改为弹选择器）', /quick-btn" id="quick-survey"/.test(html) && /data-go="#\/note"/.test(html));
 ok('.basemap-chip + data-kind 保留', /basemap-chip active" data-kind="vec"/.test(html));
 ok('#records-filters .chip + data-f 保留', /id="records-filters" class="chip-row"/.test(html) && /data-f="all"/.test(html));
 ok('.export-btn + data-kind 保留', /export-btn btn btn-outline" data-kind="backup"/.test(html));
@@ -246,7 +246,12 @@ if (fs.existsSync(wfPath)) {
  * ------------------------------------------------------------ */
 section('10. 缓存版本：SW 已升级以便客户端更新');
 const sw = fs.readFileSync(path.join(APP, 'sw.js'), 'utf8');
-ok('SW 版本号已升级到 v2.2.0', /cskc-v2\.2\.0/.test(sw));
+// 断言「不低于 v2.3.0」，避免每次发版都要改测试字面量
+const swVerMatch = sw.match(/CACHE_NAME\s*=\s*'cskc-v(\d+)\.(\d+)\.(\d+)'/);
+ok('SW 版本号不低于 v2.3.0', !!swVerMatch && (() => {
+  const [a, b, c] = [Number(swVerMatch[1]), Number(swVerMatch[2]), Number(swVerMatch[3])];
+  return a > 2 || (a === 2 && (b > 3 || (b === 3 && c >= 0)));
+})());
 ok('SW 含 skipWaiting', /skipWaiting/.test(sw));
 ok('SW 含 clients.claim', /clients\.claim/.test(sw));
 ok('SW 预缓存 css/app.css', /\.\/css\/app\.css/.test(sw));
@@ -312,7 +317,7 @@ if (fs.existsSync(pkgPath)) {
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
   ok('package.json 有 cap:patch 脚本', /patch-android\.js/.test(pkg.scripts['cap:patch'] || ''));
   ok('cap:sync 串上补丁（本地构包同样生效）', /cap:patch|patch-android\.js/.test(pkg.scripts['cap:sync'] || ''));
-  ok('version 已升到 2.2.0', pkg.version === '2.2.0', pkg.version);
+  ok('version 已升到 2.3.0', pkg.version === '2.3.0', pkg.version);
 }
 
 if (fs.existsSync(capPath)) {
@@ -401,8 +406,11 @@ ok('问卷页有章节导航容器 #form-nav', /id="form-nav"/.test(html));
 }
 ok('点章节直接跳转（不校验）', /function renderFormNav/.test(appJs) && /w\.sectionIdx = i/.test(appJs));
 ok('导航条标出每节完成度', /sectionStat/.test(appJs) && /nav-chip/.test(appJs));
-ok('「下一步」改为软校验（可跳过）', /本部分还有/.test(appJs) && /先跳过/.test(appJs));
-ok('允许多次确认后以「不完整」状态提交', /incomplete = true/.test(appJs));
+ok('v2.3 · 「下一步」零拦截（不再弹 confirm）', /async function wizardNext/.test(appJs) && !/本部分还有/.test(appJs));
+ok('v2.3 · 跳过时只给轻提示不阻断', /maybeHintSkipped/.test(appJs) && /已跳过/.test(appJs));
+ok('v2.3 · 提交时不再 confirm 强迫补齐', /不拦截/.test(appJs) && /const incomplete = !res\.ok/.test(appJs));
+ok('v2.3 · 渲染层不再输出必填星号', !/q-req/.test(fs.readFileSync(path.join(APP, 'js/forms.js'), 'utf8')));
+ok('v2.3 · 校验函数不再读 required 拦截', /所有题目都可跳过/.test(fs.readFileSync(path.join(APP, 'js/forms.js'), 'utf8')));
 ok('记录带 incomplete / missingCount 标记', /incomplete,/.test(appJs) && /missingCount/.test(appJs));
 ok('详情页显著提示不完整记录', /detail-flag/.test(appJs));
 ok('CSS 有章节导航样式', /\.nav-chip\s*\{/.test(css));

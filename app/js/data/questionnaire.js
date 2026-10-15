@@ -16,6 +16,230 @@
 const FORMS = {
 
   /* ================================================================
+   * 村干部 / 村两委访谈提纲（v2.3 新增）
+   * 视角：村级治理者。关注村情底数、养老设施与政策落地情况。
+   * 约 15-20 分钟，题目全部可跳过。
+   * ================================================================ */
+  village_cadre_2026: {
+    id: 'village_cadre_2026',
+    title: '村干部访谈提纲',
+    version: '2026',
+    icon: '🏛️',
+    color: '#1565C0',
+    nameKey: 'village',
+    nameKey2: 'resp_post',
+    intro: '您好！我们正在开展西南地区长寿人群与乡村养老环境的调研。想从村级治理的角度，了解本村的人口结构、老年人基本情况、养老设施与服务供给、政策落实情况。访谈仅用于学术研究，不涉及考核评价，请您按实际情况介绍即可。全程约15-20分钟。',
+
+    meta: [
+      { id: 'county', type: 'text', label: '县（市、区）', defaultFrom: 'county' },
+      { id: 'township', type: 'text', label: '乡镇（街道）', defaultFrom: 'township' },
+      { id: 'village', type: 'text', label: '村（居委会）', defaultFrom: 'village' },
+      { id: 'hamlet', type: 'text', label: '屯/组', hint: '选填' },
+      { id: 'resp_name', type: 'text', label: '受访者姓名', hint: '匿名可填编号' },
+      {
+        id: 'resp_post', type: 'select', label: '受访者职务',
+        options: ['村党支部书记', '村委会主任', '村两委委员', '村民小组长', '村文书/会计', '驻村工作队', '其他（请注明）']
+      },
+      { id: 'resp_years', type: 'number', label: '在村任职年数', unit: '年' },
+      { id: 'interviewer', type: 'text', label: '调查员', defaultFrom: 'interviewer' },
+      { id: 'survey_date', type: 'date', label: '调查日期', defaultFrom: 'today' },
+    ],
+
+    sections: [
+      /* ============ 一、村情概况 ============ */
+      {
+        id: 'V1', title: '村情概况', short: '村情概况',
+        questions: [
+          { id: 'V1', no: 1, type: 'text', label: '本村共有几个村民小组（屯）？', hint: '填数字' },
+          { id: 'V2', no: 2, type: 'number', label: '本村户籍总人口约多少人？', unit: '人' },
+          { id: 'V3', no: 3, type: 'number', label: '本村常住人口约多少人？', unit: '人', hint: '含外出返乡人员，不含长期在外务工者' },
+          { id: 'V4', no: 4, type: 'number', label: '本村 60 岁及以上老年人约多少人？', unit: '人' },
+          { id: 'V5', no: 5, type: 'number', label: '本村 80 岁及以上高龄老人约多少人？', unit: '人' },
+          { id: 'V6', no: 6, type: 'number', label: '本村 90 岁及以上老人约多少人？', unit: '人' },
+          { id: 'V7', no: 7, type: 'number', label: '本村百岁老人有几位？', unit: '位' },
+          {
+            id: 'V8', no: 8, type: 'radio', label: '本村青壮年外出务工情况如何？',
+            options: ['大部分外出，村里基本只剩老人小孩', '约一半外出', '少部分外出，多数在本地', '基本不外流']
+          },
+          {
+            id: 'V9', no: 9, type: 'multi', label: '本村主要的经济来源有哪些？',
+            options: ['粮食种植', '经济作物（水果/蔬菜/中药材等）', '林下经济/林业', '养殖业', '外出务工收入', '乡村旅游/民宿', '村集体经济分红', '其他（请注明）']
+          },
+          { id: 'V10', no: 10, type: 'text', label: '本村的主要民族构成？', hint: '如：壮族为主，杂居少量瑶族' },
+        ],
+      },
+
+      /* ============ 二、养老设施与服务 ============ */
+      {
+        id: 'V2', title: '养老设施与服务供给', short: '养老设施',
+        questions: [
+          {
+            id: 'V11', no: 11, type: 'multi', label: '本村现有以下哪些养老服务设施？',
+            options: ['村级养老院/敬老院', '日间照料中心/幸福院', '老年活动室/文化中心', '长者食堂/助餐点', '村级卫生室', '室外健身场地', '均无（请注明）']
+          },
+          { id: 'V12', no: 12, type: 'radio', label: '本村是否有村级卫生室？', options: ['有，有乡村医生常驻', '有，但医生不常驻', '无'] },
+          { id: 'V13', no: 13, type: 'radio', label: '村卫生室距离本村最远村组约多远？', options: ['1公里以内', '1-3公里', '3-5公里', '5公里以上', '不适用'] },
+          { id: 'V14', no: 14, type: 'radio', label: '到最近的乡镇卫生院，需要多长时间？', options: ['15分钟以内', '15-30分钟', '30-60分钟', '1小时以上'] },
+          { id: 'V15', no: 15, type: 'radio', label: '到最近的县级医院，需要多长时间？', options: ['30分钟以内', '30-60分钟', '1-2小时', '2小时以上'] },
+          {
+            id: 'V16', no: 16, type: 'multi', label: '本村老年人日常最需要的服务是哪些？',
+            options: ['看病就医/送药上门', '助餐/送餐', '打扫卫生/家务帮助', '洗澡/个人照护', '精神慰藉/陪伴聊天', '紧急救助', '代办事务（社保、医保等）', '文体活动']
+          },
+          { id: 'V17', no: 17, type: 'radio', label: '本村是否有为高龄独居老人提供定期上门探访？', options: ['有，且定期', '有，但不定期', '没有'] },
+          { id: 'V18', no: 18, type: 'textarea', label: '本村在养老服务方面最大的困难是什么？', hint: '如资金、人手、场地、老人意愿等' },
+        ],
+      },
+
+      /* ============ 三、政策落实与保障 ============ */
+      {
+        id: 'V3', title: '政策落实与保障', short: '政策落实',
+        questions: [
+          {
+            id: 'V19', no: 19, type: 'multi', label: '本村落实了以下哪些老年人政策？',
+            options: ['高龄津贴', '城乡居民基本养老保险', '城乡居民基本医疗保险', '低保/特困供养', '残疾人两项补贴', '长期护理保险', '意外伤害保险', '不清楚']
+          },
+          { id: 'V20', no: 20, type: 'radio', label: '高龄津贴的发放情况如何？', options: ['按时足额发放', '基本按时，偶有延迟', '经常延迟', '不清楚', '本村无此项'] },
+          {
+            id: 'V21', no: 21, type: 'multi', label: '本村老年人参保情况大致是？',
+            options: ['医保基本全覆盖', '养老保险基本全覆盖', '仍有部分老人未参保', '不清楚']
+          },
+          { id: 'V22', no: 22, type: 'radio', label: '村集体是否有用于养老服务的专项经费？', options: ['有，且稳定', '有，但不固定', '没有', '不清楚'] },
+          { id: 'V23', no: 23, type: 'text', label: '本村养老服务经费主要来自哪里？', hint: '如上级拨款、村集体收入、社会捐赠、乡贤捐助等' },
+          { id: 'V24', no: 24, type: 'textarea', label: '您认为上级政策在本村落地时，最主要的障碍是什么？' },
+        ],
+      },
+
+      /* ============ 四、长寿现象观察 ============ */
+      {
+        id: 'V4', title: '长寿现象与经验观察', short: '长寿观察',
+        questions: [
+          { id: 'V25', no: 25, type: 'radio', label: '您觉得本村长寿老人数量在周边村庄中属于？', options: ['明显偏多', '略多', '差不多', '偏少', '说不清'] },
+          {
+            id: 'V26', no: 26, type: 'multi', label: '您认为本村老人长寿主要得益于什么？',
+            options: ['水土环境好、空气水质佳', '饮食清淡、自种自养', '长期劳动、身体底子好', '家庭和睦、子女孝顺', '心态平和、少欲知足', '邻里互助氛围好', '医疗条件改善', '遗传因素', '其他（请注明）']
+          },
+          { id: 'V27', no: 27, type: 'radio', label: '本村是否有自发形成的敬老传统或习俗？', options: ['有，且延续至今', '以前有，现在淡了', '没有'] },
+          { id: 'V28', no: 28, type: 'textarea', label: '本村在敬老爱老方面有没有值得推广的做法？' },
+          { id: 'V29', no: 29, type: 'textarea', label: '从村级角度看，您对改善本村养老环境有什么建议？' },
+          {
+            id: 'V30', no: 30, type: 'radio', label: '本次访谈的配合程度',
+            options: ['非常配合，信息详实', '比较配合', '一般，部分问题回避', '不太配合']
+          },
+        ],
+      },
+    ],
+  },
+
+  /* ================================================================
+   * 家属 / 照护者访谈提纲（v2.3 新增）
+   * 视角：子女或其他照护者。关注照护负担、家庭支持、就医过程。
+   * 约 15-20 分钟，题目全部可跳过。
+   * ================================================================ */
+  family_2026: {
+    id: 'family_2026',
+    title: '家属 / 照护者访谈提纲',
+    version: '2026',
+    icon: '👨‍👩‍👧',
+    color: '#EF6C00',
+    nameKey: 'resp_name',
+    nameKey2: 'relation',
+    intro: '您好！我们正在开展西南地区长寿人群与乡村养老环境的调研。想从家属和照护者的角度，了解老人的日常照护情况、家庭支持方式以及就医过程。访谈仅用于学术研究，信息严格保密。全程约15-20分钟，没有标准答案，请您按实际情况说即可。',
+
+    meta: [
+      { id: 'county', type: 'text', label: '县（市、区）', defaultFrom: 'county' },
+      { id: 'township', type: 'text', label: '乡镇（街道）', defaultFrom: 'township' },
+      { id: 'village', type: 'text', label: '村（居委会）', defaultFrom: 'village' },
+      { id: 'hamlet', type: 'text', label: '屯/组', hint: '选填' },
+      { id: 'hhid', type: 'text', label: '户编号（对应老人问卷）', hint: '与老人问卷保持一致，便于关联，如 GXB-2026-001' },
+      { id: 'resp_name', type: 'text', label: '受访者姓名/编号', hint: '匿名可填编号' },
+      {
+        id: 'relation', type: 'select', label: '与老人的关系',
+        options: ['儿子', '儿媳', '女儿', '女婿', '孙辈', '配偶', '兄弟姐妹', '其他亲属', '邻居/志愿者', '其他（请注明）']
+      },
+      { id: 'resp_age', type: 'number', label: '受访者年龄', unit: '岁' },
+      { id: 'interviewer', type: 'text', label: '调查员', defaultFrom: 'interviewer' },
+      { id: 'survey_date', type: 'date', label: '调查日期', defaultFrom: 'today' },
+    ],
+
+    sections: [
+      /* ============ 一、基本情况 ============ */
+      {
+        id: 'F1', title: '老人与家庭基本情况', short: '基本情况',
+        questions: [
+          { id: 'F1', no: 1, type: 'text', label: '家中老人的姓名/编号', hint: '与老人问卷对应' },
+          { id: 'F2', no: 2, type: 'number', label: '老人今年多少岁？', unit: '岁' },
+          { id: 'F3', no: 3, type: 'radio', label: '老人目前的居住安排是？', options: ['与子女同住', '与配偶独住（老两口）', '独居', '在养老机构', '轮住（几个子女家轮流）'] },
+          { id: 'F4', no: 4, type: 'number', label: '老人有几个子女？', unit: '个' },
+          { id: 'F5', no: 5, type: 'number', label: '其中在身边的（同村或同乡镇）有几个？', unit: '个' },
+          {
+            id: 'F6', no: 6, type: 'multi', label: '老人的主要经济来源是？',
+            options: ['子女赡养', '养老金/退休金', '高龄津贴', '自己劳动收入', '积蓄', '低保/特困供养', '其他（请注明）']
+          },
+          { id: 'F7', no: 7, type: 'radio', label: '老人的日常起居主要由谁照料？', options: ['子女（主要是儿媳/女儿）', '配偶', '老人自己完全自理', '孙辈', '请人/保姆', '养老机构', '其他（请注明）'] },
+        ],
+      },
+
+      /* ============ 二、照护情况与负担 ============ */
+      {
+        id: 'F2', title: '照护情况与负担', short: '照护情况',
+        questions: [
+          {
+            id: 'F8', no: 8, type: 'multi', label: '老人目前需要他人帮助完成哪些事情？',
+            options: ['吃饭', '穿衣', '洗澡', '上厕所', '室内走动', '做饭', '洗衣打扫', '外出办事/就医', '服药提醒', '完全能自理，不需要帮助']
+          },
+          { id: 'F9', no: 9, type: 'number', label: '您平均每天花多少时间照料老人？', unit: '小时' },
+          { id: 'F10', no: 10, type: 'radio', label: '照护老人对您的工作或生活影响大吗？', options: ['影响很大', '有一些影响', '影响不大', '基本没影响'] },
+          { id: 'F11', no: 11, type: 'radio', label: '照护老人的费用主要由谁承担？', options: ['主要由我一家承担', '几个子女分摊', '老人自己的钱', '政府补贴为主', '其他（请注明）'] },
+          { id: 'F12', no: 12, type: 'radio', label: '照护过程中是否感到压力或疲惫？', options: ['经常有，比较累', '偶尔有', '基本没有', '没什么感觉'] },
+          { id: 'F13', no: 13, type: 'multi', label: '照护老人时最让您为难的是什么？', options: ['经济压力大', '没时间，影响务工', '自己身体也不好', '缺少专业护理知识', '老人不配合', '家人之间分工有矛盾', '村里没有可用的服务', '其他（请注明）'] },
+          { id: 'F14', no: 14, type: 'textarea', label: '照护老人过程中，您最希望得到什么帮助？' },
+        ],
+      },
+
+      /* ============ 三、就医与健康管理 ============ */
+      {
+        id: 'F3', title: '就医与健康管理', short: '就医情况',
+        questions: [
+          { id: 'F15', no: 15, type: 'radio', label: '老人近一年生过病或住过院吗？', options: ['住过院', '看过病但没住院', '只在村卫生室拿过药', '基本没生病'] },
+          {
+            id: 'F16', no: 16, type: 'multi', label: '老人看病一般去哪里？',
+            options: ['村卫生室', '乡镇卫生院', '县级医院', '市级医院', '私人诊所', '自己买药吃', '其他（请注明）']
+          },
+          { id: 'F17', no: 17, type: 'radio', label: '带老人去看病，最主要的困难是什么？', options: ['路远、交通不便', '排队挂号麻烦', '花钱多、负担重', '老人行动不便、搬动困难', '自己没时间陪同', '医院流程不熟悉', '没什么困难'] },
+          {
+            id: 'F18', no: 18, type: 'multi', label: '老人目前患有以下哪些慢性病？',
+            options: ['高血压', '糖尿病', '心脏病', '脑血管病', '关节炎/风湿', '慢阻肺/呼吸系统疾病', '白内障/眼病', '胃病', '没有慢性病', '不清楚']
+          },
+          { id: 'F19', no: 19, type: 'radio', label: '老人的慢病用药情况如何？', options: ['按时规律服药', '想起来才吃', '只有难受时才吃', '基本不吃药', '不适用'] },
+          { id: 'F20', no: 20, type: 'radio', label: '老人多久做一次健康体检？', options: ['每年一次', '两三年一次', '很少做', '从来没做过', '不清楚'] },
+          { id: 'F21', no: 21, type: 'radio', label: '老人的医疗费用报销是否方便？', options: ['很方便，当场结算', '要跑几趟，但能报', '报销比例低，自付多', '基本没报过', '不清楚'] },
+        ],
+      },
+
+      /* ============ 四、长寿经验与家庭观念 ============ */
+      {
+        id: 'F4', title: '长寿经验与家庭观察', short: '长寿观察',
+        questions: [
+          {
+            id: 'F22', no: 22, type: 'multi', label: '您觉得老人长寿的主要原因是什么？',
+            options: ['一辈子劳动，闲不住', '饮食清淡、粗茶淡饭', '心态好、脾气和', '作息规律', '家人照顾周到', '水土好、环境好', '遗传', '医疗条件好', '其他（请注明）']
+          },
+          { id: 'F23', no: 23, type: 'radio', label: '老人有没有特别坚持的生活习惯？', options: ['有，且很固定', '有一些', '没什么特别的'] },
+          { id: 'F24', no: 24, type: 'textarea', label: '如果有，请简单说说是什么习惯？' },
+          { id: 'F25', no: 25, type: 'radio', label: '老人平时心情如何？', options: ['乐观开朗，爱说笑', '比较平和', '偏沉默寡言', '易烦躁或情绪低落'] },
+          { id: 'F26', no: 26, type: 'radio', label: '老人平时有人陪着聊天吗？', options: ['每天都有人陪', '经常有', '偶尔有', '基本没人陪'] },
+          { id: 'F27', no: 27, type: 'textarea', label: '家里在照顾老人方面，有没有什么一直坚持的做法？' },
+          { id: 'F28', no: 28, type: 'textarea', label: '您觉得村里还应该为老人做点什么？' },
+          {
+            id: 'F29', no: 29, type: 'radio', label: '本次访谈的配合程度',
+            options: ['非常配合，信息详实', '比较配合', '一般，部分问题回避', '不太配合']
+          },
+        ],
+      },
+    ],
+  },
+
+  /* ================================================================
    * 长寿人群调查问卷（2026-07版）
    * ================================================================ */
   changshou_202607: {
@@ -362,6 +586,60 @@ const FORMS = {
 /* 便于其他模块使用的快捷方式 */
 const ACTIVE_FORM_ID = 'changshou_202607';
 const ACTIVE_FORM = FORMS[ACTIVE_FORM_ID];
+
+/**
+ * 表单注册表（v2.3）：驱动「选择访谈对象」入口。
+ * order 决定展示顺序；type 仅用于列表分组标签；
+ * countLabel 是列表右侧的规模提示，让调查员出发前知道大概耗时。
+ */
+const FORM_REGISTRY = [
+  {
+    id: 'changshou_202607',
+    order: 1,
+    type: 'core',
+    badge: '核心',
+    countLabel: '75 题 · 约 30 分钟',
+    desc: '面向长寿老人本人',
+  },
+  {
+    id: 'family_2026',
+    order: 2,
+    type: 'supplement',
+    badge: '配套',
+    countLabel: '29 题 · 约 15-20 分钟',
+    desc: '面向子女 / 照护者',
+  },
+  {
+    id: 'village_cadre_2026',
+    order: 3,
+    type: 'supplement',
+    badge: '配套',
+    countLabel: '30 题 · 约 15-20 分钟',
+    desc: '面向村两委 / 村民小组长',
+  },
+];
+
+/** 按 order 排序返回可用表单（过滤掉未定义的 id，便于渐进式增删） */
+function listForms() {
+  return FORM_REGISTRY
+    .filter((m) => FORMS[m.id])
+    .sort((a, b) => (a.order || 99) - (b.order || 99))
+    .map((m) => Object.assign({}, m, {
+      title: FORMS[m.id].title,
+      icon: FORMS[m.id].icon,
+      color: FORMS[m.id].color,
+      sectionCount: FORMS[m.id].sections.length,
+      questionCount: FORMS[m.id].sections.reduce((n, s) => n + s.questions.length, 0)
+        + (FORMS[m.id].meta || []).length,
+    }));
+}
+
+/** 某表单的简称，用于记录列表角标 */
+function formShortName(formId) {
+  const f = FORMS[formId];
+  if (!f) return '问卷';
+  return f.title.replace(/（.*?）|访谈提纲|调查问卷|问卷/g, '').trim() || f.title;
+}
 
 /** 判断题目当前是否应显示（跳转逻辑） */
 function isQuestionVisible(q, values) {

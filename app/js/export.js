@@ -139,9 +139,15 @@ const Exporter = (() => {
   /* ---------- 记录清单 CSV ---------- */
   async function buildRecordsIndexCSV() {
     const recs = await DB.records.all();
-    const rows = [['记录ID', '类型', '标题', '村/位置', '经度', '纬度', '采集时间', '同步状态']];
+    // v2.3：多套问卷后，清单里必须能看出每条问卷属于哪个访谈对象
+    const rows = [['记录ID', '类型', '访谈对象/表单', '标题', '村/位置', '经度', '纬度', '缺失题数', '采集时间', '同步状态']];
     recs.sort((a, b) => a.createdAt - b.createdAt).forEach((r) => {
-      rows.push([r.id, r.type, r.title, r.village || '', r.gps ? r.gps.lng : '', r.gps ? r.gps.lat : '',
+      const formLabel = r.type === 'questionnaire'
+        ? (typeof FORMS !== 'undefined' && FORMS[r.formId] ? FORMS[r.formId].title : (r.formId || ''))
+        : '';
+      rows.push([r.id, r.type, formLabel, r.title, r.village || '',
+        r.gps ? r.gps.lng : '', r.gps ? r.gps.lat : '',
+        r.type === 'questionnaire' ? (r.missingCount || 0) : '',
         new Date(r.createdAt).toISOString(), r.synced ? '已同步' : '未同步']);
     });
     return toCSV(rows);
