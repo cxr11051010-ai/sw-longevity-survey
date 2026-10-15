@@ -77,3 +77,5 @@ dlprobe.txt
 job_log.txt
 apk/
 .gh_token
+# push_api.py 的断点续传缓存（内容哈希 → blob sha），纯本地加速用
+.push_blob_cache.json

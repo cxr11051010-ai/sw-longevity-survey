@@ -43,7 +43,7 @@ H = {'Authorization': 'token ' + TOK, 'Accept': 'application/vnd.github+json'}
 PROXIES = [None, {'http': 'http://127.0.0.1:7890', 'https': 'http://127.0.0.1:7890'}]
 
 
-def api(method, path, tries=6, **kw):
+def api(method, path, tries=10, **kw):
     """带代理轮询 + 指数退避重试的 API 调用。
 
     本机到 api.github.com 的连接在持续负载下会偶发 SSL EOF，
@@ -184,7 +184,20 @@ def main():
         return 0
 
     print('\n=== 3. 上传 blob ===')
+    # 断点续传：把每个文件「内容哈希 → blob sha」记到磁盘。
+    # 链路差时一次推 80+ 个 blob 极易中断，没缓存就得从头再来；
+    # 有缓存则重跑时**已上传的直接跳过**，一个请求都不用发。
+    cache_path = os.path.join(REPO_DIR, '.push_blob_cache.json')
+    cache = {}
+    if os.path.exists(cache_path):
+        try:
+            with open(cache_path, 'r', encoding='utf-8') as fh:
+                cache = json.load(fh)
+        except Exception:
+            cache = {}
+
     entries = []
+    skipped = 0
     for i, rel in enumerate(files, 1):
         full = os.path.join(REPO_DIR, rel)
         if not os.path.isfile(full):
@@ -192,6 +205,11 @@ def main():
             continue
         with open(full, 'rb') as fh:
             raw = fh.read()
+        key = blob_sha_for(raw)          # 内容寻址：内容没变就不用重传
+        if key in cache:
+            entries.append({'path': rel, 'mode': '100644', 'type': 'blob', 'sha': cache[key]})
+            skipped += 1
+            continue
         b64 = base64.b64encode(raw).decode('ascii')
         r = api('POST', f'/repos/{OWNER_REPO}/git/blobs',
                 json={'content': b64, 'encoding': 'base64'})
@@ -199,10 +217,16 @@ def main():
             print(f'  ✗ {rel} → {r.status_code} {r.text[:150]}')
             return 1
         sha = r.json()['sha']
+        cache[key] = sha
+        with open(cache_path, 'w', encoding='utf-8') as fh:
+            json.dump(cache, fh)         # 每个都落盘：中断后重跑不丢进度
         mode = '100755' if rel.endswith(('.sh',)) else '100644'
         entries.append({'path': rel, 'mode': mode, 'type': 'blob', 'sha': sha})
         print(f'  [{i}/{len(files)}] {rel}  ({len(raw):,} B)', flush=True)
         time.sleep(0.15)  # 轻节流，避免触发连接层限速
+
+    if skipped:
+        print(f'  （其中 {skipped} 个命中缓存，未重传）')
 
     print('\n=== 4. 建 tree ===')
     # base_tree + 覆盖 entries：GitHub 会在这棵树上覆盖同路径文件

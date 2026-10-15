@@ -351,7 +351,12 @@ def main():
     swz = "assets/public/sw.js"
     if swz in names:
         stxt = z.read(swz).decode("utf-8", "replace")
-        chk("cskc-v2.2.0" in stxt, "Service Worker 缓存版本为 v2.2.0")
+        # SW 版本随发版递增：断言「不低于 v2.2.0」而非钉死字面量，
+        # 否则每次升版本号都要改这里（v2.3 升版时正是漏改导致误报）。
+        m = re.search(r"cskc-v(\d+)\.(\d+)\.(\d+)", stxt)
+        ver = tuple(int(x) for x in m.groups()) if m else (0, 0, 0)
+        chk(ver >= (2, 2, 0),
+            "Service Worker 缓存版本不低于 v2.2.0（实测 v%d.%d.%d）" % ver)
 
     # ---------- 9. 数据导出链路（野外数据唯一出口） ----------
     say("")
