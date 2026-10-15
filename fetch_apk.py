@@ -31,8 +31,8 @@ REPO = "cxr11051010-ai/sw-longevity-survey"
 WORK = r"C:\Users\taozh\WorkBuddy\2026-09-21-22-34-32"
 OUTDIR = os.path.join(WORK, "apk")
 REPORT = os.path.join(WORK, "build_report.txt")
-# api.github.com 走这个；github.com / objects 走系统代理
-PROXY_API = "http://127.0.0.1:58457"
+# api.github.com 的链路候选：环境里的 58457 已失效，直连 + 7890 实测都通（2026-10-15）
+PROXY_API = None
 PROXY_SYS = "http://127.0.0.1:7890"
 # PortableGit 会随环境升级（1.2.0 → 1.3.0 …）：按版本号倒序挑第一个真正带 git.exe 的
 _PG_ROOT = r"C:\Users\taozh\.workbuddy\binaries\PortableGit\versions"
@@ -87,7 +87,7 @@ def opener(proxy):
     return urllib.request.build_opener(*h)
 
 
-OPENERS = [opener(PROXY_API), opener(PROXY_SYS), opener(None)]
+OPENERS = [opener(None), opener(PROXY_SYS)]
 
 
 def api(path, token, raw=False):

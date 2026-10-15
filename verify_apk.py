@@ -50,8 +50,8 @@ REPORT = os.path.join(WORK, "apk_verify.txt")
 
 PKG = "cn.workbuddy.swlongevity.survey"
 APP_NAME = "西南科考采集v2.0"
-VERSION_NAME = "2.0.0"
-VERSION_CODE = 200
+VERSION_NAME = "2.1.0"
+VERSION_CODE = 210
 
 # 必须声明的运行时权限（缺一条 = 对应功能在 WebView 里静默失败）
 REQUIRED_PERMS = [
@@ -318,6 +318,40 @@ def main():
     if mf in names:
         mm = z.read(mf).decode("utf-8", "replace")
         chk(APP_NAME in mm, "manifest 名称含新应用名")
+
+    # ---------- 8. v2.1 三项新功能 ----------
+    say("")
+    say("=== 8. v2.1 三项新功能（样点配图 / 多人访谈 / 问卷翻页）===")
+    idx = "assets/public/index.html"
+    h = z.read(idx).decode("utf-8", "replace") if idx in names else ""
+    chk('id="wp-photo-preview"' in h, "① 样点页有现场照片区")
+    chk('id="wp-photo-btn"' in h and 'id="wp-photo-add"' in h,
+        "① 样点页有「拍照 / 相册」两个入口")
+    chk('id="home-interview"' in h, "② 工作台有「访谈登记」卡片")
+    chk('id="records-new-iv"' in h and 'id="records-same-house"' in h,
+        "② 记录页有「新建访谈 / 同户再录一位」工具条")
+    chk('id="form-nav"' in h, "③ 问卷头部有章节导航条")
+    if appz in names:
+        atxt2 = z.read(appz).decode("utf-8", "replace")
+        chk("renderFormNav" in atxt2, "③ app.js 实现章节导航渲染")
+        chk("cloneFrom" in atxt2, "② 支持同户克隆（cloneFrom 溯源）")
+        chk("incomplete" in atxt2 and "missingCount" in atxt2,
+            "③ 支持「不完整提交」标记与缺项计数")
+        chk("ensureThumbs" in atxt2, "① app.js 生成样点照片缩略图")
+        chk("appendWaypointPhotos" in atxt2, "① 样点详情页可补拍照片")
+    mapz = "assets/public/js/maps.js"
+    if mapz in names:
+        mtxt2 = z.read(mapz).decode("utf-8", "replace")
+        chk("rec-pin-photo" in mtxt2, "① 地图照片标记样式已内置")
+        chk("_thumbRef" in mtxt2, "① 缩略图 blob URL 释放守卫在位")
+    exz = "assets/public/js/export.js"
+    if exz in names:
+        etxt = z.read(exz).decode("utf-8", "replace")
+        chk("完整性" in etxt, "③ 问卷 CSV 含「完整性」列")
+    swz = "assets/public/sw.js"
+    if swz in names:
+        stxt = z.read(swz).decode("utf-8", "replace")
+        chk("cskc-v2.1.0" in stxt, "Service Worker 缓存版本为 v2.1.0")
 
     # ---------- 收尾 ----------
     say("")

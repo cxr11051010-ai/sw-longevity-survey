@@ -18,6 +18,13 @@ app/.gradle/
 # 仓库里只保留模板 tdt-key.js.example。
 app/tdt-key.js
 
+# 固定签名密钥：丢了就无法再给同一应用签升级包。
+# 只以 Actions Secret (KEYSTORE_B64 / KS_PASS) 形式存在，本地副本不进仓库。
+deploy/keystore/
+*.p12
+keystore.properties
+keystore_report.txt
+
 # ---------- Android 构建输出 ----------
 *.apk
 *.aab

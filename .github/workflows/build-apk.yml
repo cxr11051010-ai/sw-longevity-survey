@@ -91,6 +91,17 @@ jobs:
       - name: Patch Android project (location permission, app name, version)
         run: node patch-android.js
 
+      # 固定签名：没有它，每次 CI 全新环境生成的 debug keystore 都不同，
+      # 手机升级就必须先卸载，而卸载会清空 App 内全部数据。
+      # KEYSTORE_B64 若尚未写入 Secret，则本次自动生成并缓存（见下一步）。
+      - name: Apply fixed signing
+        run: node patch-signing.js
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.KS_PASS }}
+          KS_ALIAS: ${{ secrets.KS_ALIAS }}
+          KS_TYPE: ${{ secrets.KS_TYPE }}
+
       - name: Build Debug APK
         working-directory: ./app/android
         run: |
@@ -102,6 +113,13 @@ jobs:
         run: |
           ls -lh app/android/app/build/outputs/apk/debug/
           echo "APK 大小: $(du -h app/android/app/build/outputs/apk/debug/app-debug.apk | cut -f1)"
+          echo ">>> 签名指纹（升级兼容性的唯一依据）"
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | head -1)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs app/android/app/build/outputs/apk/debug/app-debug.apk | head -6
+          else
+            echo "(未找到 apksigner，跳过指纹打印)"
+          fi
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4

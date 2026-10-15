@@ -39,6 +39,8 @@ GIT = os.path.join(PG, "mingw64", "bin", "git.exe")
 GIT_EXEC = os.path.join(PG, "mingw64", "bin")
 # git 走系统代理（环境变量里的 58457 对 github.com 返回 CONNECT 502）
 GIT_PROXY = "http://127.0.0.1:7890"
+# GitHub API 的代理候选：直连偶发 SSL UNEXPECTED_EOF，按顺序轮询第一个通的
+API_PROXIES = [None, "http://127.0.0.1:7890"]
 REPO = "cxr11051010-ai/sw-longevity-survey"
 WORK = r"C:\Users\taozh\WorkBuddy\2026-09-21-22-34-32"
 REPORT = os.path.join(WORK, "push_report.txt")
@@ -50,29 +52,39 @@ def say(s=""):
     LINES.append(str(s))
 
 
+def _opener(proxy):
+    handlers = []
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    handlers.append(urllib.request.HTTPSHandler(context=ctx))
+    if proxy:
+        handlers.append(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
+    else:
+        handlers.append(urllib.request.ProxyHandler({}))  # 显式禁用环境变量代理
+    return urllib.request.build_opener(*handlers)
+
+
 def http(url, token, method="GET", data=None):
-    """带 token 的 GitHub API 调用。优先校验证书，失败则降级并标注。"""
+    """带 token 的 GitHub API 调用。直连与代理各试一轮，扛住偶发 SSL 断连。"""
     body = json.dumps(data).encode() if data is not None else None
-    req = urllib.request.Request(url, data=body, method=method)
-    req.add_header("User-Agent", "sw-longevity-deploy")
-    req.add_header("Accept", "application/vnd.github+json")
-    req.add_header("Authorization", "Bearer " + token)
-    if body:
-        req.add_header("Content-Type", "application/json")
     last = None
-    for verify in (True, False):
-        ctx = ssl.create_default_context()
-        if not verify:
-            ctx.check_hostname = False
-            ctx.verify_mode = ssl.CERT_NONE
-            say("  [提示] 已降级为不校验证书（本机证书库不可用）")
+    for proxy in API_PROXIES:
+        req = urllib.request.Request(url, data=body, method=method)
+        req.add_header("User-Agent", "sw-longevity-deploy")
+        req.add_header("Accept", "application/vnd.github+json")
+        req.add_header("Authorization", "Bearer " + token)
+        if body:
+            req.add_header("Content-Type", "application/json")
         try:
-            with urllib.request.urlopen(req, timeout=30, context=ctx) as r:
+            op = _opener(proxy)
+            with op.open(req, timeout=40) as r:
                 return r.status, json.loads(r.read().decode() or "{}")
         except urllib.error.HTTPError as e:
             return e.code, e.read().decode()[:400]
         except Exception as e:
             last = e
+            say("  [重试] %s 失败（%s），换下一条链路" % (url.split("/")[-1], type(e).__name__))
     return 0, "网络错误: %s" % last
 
 
@@ -102,14 +114,16 @@ def main():
 
     # 读取 token 的 scopes（classic token 会返回此响应头，需单独请求）
     try:
-        req = urllib.request.Request("https://api.github.com/user", method="GET")
-        req.add_header("User-Agent", "sw-longevity-deploy")
-        req.add_header("Authorization", "Bearer " + token)
-        ctx = ssl.create_default_context()
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
-        with urllib.request.urlopen(req, timeout=20, context=ctx) as r:
-            scopes = r.headers.get("X-OAuth-Scopes") or "(fine-grained，无 scopes 头)"
+        for proxy in API_PROXIES:
+            try:
+                req = urllib.request.Request("https://api.github.com/user", method="GET")
+                req.add_header("User-Agent", "sw-longevity-deploy")
+                req.add_header("Authorization", "Bearer " + token)
+                with _opener(proxy).open(req, timeout=30) as r:
+                    scopes = r.headers.get("X-OAuth-Scopes") or "(fine-grained，无 scopes 头)"
+                break
+            except Exception as e:
+                scopes = "(读取失败 %s)" % type(e).__name__
     except Exception as e:
         scopes = "(读取失败 %s)" % e
     say("  token 类型/范围: %s" % scopes)

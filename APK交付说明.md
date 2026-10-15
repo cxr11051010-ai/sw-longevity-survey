@@ -1,44 +1,45 @@
-# APK 交付说明（v2.0）
+# APK 交付说明（v2.1）
 
 ## 安装包
 
 | 项 | 值 |
 |---|---|
-| 文件 | `apk/西南科考采集v2.0-debug.apk`（同目录 `apk/app-debug.apk` 为同一份） |
-| 大小 | 3.73 MB（3,916,338 字节） |
-| SHA-256 | `9c946b0f3dd424ce442606fdb14f69aa1d1678da830f78f44331fcd23466cb28` |
+| 文件 | `apk/西南科考采集v2.1-debug.apk`（`apk/app-debug.apk` 为同一份） |
+| 大小 | 3.74 MB（3,924,939 字节） |
+| SHA-256 | `6ed0274b19057aab9b07ee691c00c8a41ecea82fabc0d7dd15e35186dac7e0d1` |
 | 包名 | `cn.workbuddy.swlongevity.survey` |
-| 应用名 | 西南科考采集v2.0 |
-| 版本 | versionName 2.0.0 / versionCode 200 |
+| 应用名 | 西南科考采集v2.0（显示名沿用，未改） |
+| 版本 | versionName 2.1.0 / versionCode 210 |
 | 最低系统 | Android 5.1（minSdk 22） |
 | 目标系统 | Android 14（targetSdk 34） |
 | 签名 | debug 签名（可安装，不适合上架应用商店） |
 
-构建来源：GitHub Actions 运行 **#4**，提交 `7b19f748d6`
-<https://github.com/cxr11051010-ai/sw-longevity-survey/actions/runs/35686822830>
+构建来源：GitHub Actions 运行 **#5**，提交 `6d67bb51a0`
+<https://github.com/cxr11051010-ai/sw-longevity-survey/actions/runs/38700624165>
 
-## 这一版修了什么
+## 这一版新增的三项功能
 
-| 问题 | 根因 | 修法 |
+| 需求 | 实现 | 怎么用 |
 |---|---|---|
-| 拿不到定位、也不弹权限框 | CI 每次用 `cap add android` 现生成工程，Capacitor 模板清单**只有 INTERNET 权限**。WebView 里 `navigator.geolocation` 必须由 App 声明位置权限，Capacitor 才会去申请运行时权限；少了就直接静默失败 | `app/patch-android.js` 在 gradle 打包前补上 `ACCESS_FINE/COARSE_LOCATION`（CI 步骤已在工作流里） |
-| 语音录制在 APK 里失败（本次验包时发现，与上条同源） | 录音走 `getUserMedia({audio:true})` + `MediaRecorder`；Capacitor 收到 `AUDIO_CAPTURE` 请求会声明式地申请 `RECORD_AUDIO`/`MODIFY_AUDIO_SETTINGS`，清单里没有就立刻 `deny()` | 同脚本补上这两条；另外录音失败不再只弹 "Permission denied"，改为提示去系统设置授权 |
-| 应用名旧 | — | 桌面名、页面标题、PWA 清单、备份文件元信息统一为「西南科考采集v2.0」 |
+| **① 地图上样点配图片** | 样点页新增「📷 拍照 / 🖼 从相册添加」，可多张、可单张删除。照片存进本地库并**直接顶到地图标记上**：有照片的样点在地图上显示为圆角缩略图（带类型角标） | 标记样点 → 加照片 → 保存；到「地图」页点照片标记，弹窗里是大图 + 「查看 / 编辑」。已存样点也能在详情页点「添加现场照片」补拍 |
+| **② 一户多位老人各建一档** | 新增「同户再录一位」：自动带入户编号、县乡村组、调查员、调查日期只需改受访者姓名。**三个入口**：工作台「访谈登记」卡片、采集记录页顶部工具条、已有问卷的详情页 | 工作台卡片还会显示「今日 N 人 / 累计 N 份」和最近一次访谈的户号。新记录里带 `cloneFrom` 字段，可追溯到是从哪一份复制来的 |
+| **③ 长问卷自由翻页** | 问卷顶部有**章节导航条**（9 个可点区域，显示 1/9 进度）：任意一节直接跳，不必逐页填完。未填完点「下一部分」会提示「可先跳过、稍后回来补」 | 章节条上有状态：已填完=实心、部分填=带黄点、未填=空心。真不想填了也能提交，记录会标为「**不完整（缺 N 项）**」，详情页有黄色提示，导出的问卷 CSV 里有单独的「完整性」列可筛出来做二次回访 |
 
 ## 装到手机
 
-1. 把 `apk/西南科考采集v2.0-debug.apk` 传到手机（微信文件传输助手 / 数据线 / 网盘都行）；
+1. 把 `apk/西南科考采集v2.1-debug.apk` 传到手机（微信文件传输助手 / 数据线 / 网盘都行）；
 2. 手机上点开这个文件；
 3. 首次会提示「不允许安装未知来源应用」→ 点**设置** → 允许该来源（通常是「文件管理」或「浏览器」）→ 返回继续安装；
 4. 装好后桌面上是「西南科考采集v2.0」。
 
-> ### ⚠️ 必须先在手机上卸载旧版
+> ### ⚠️ 这一版仍需先卸载旧版（数据会清空）
 > 云构建每次都会**新生成一份 debug 证书**，所以每一版的签名都不同，Android 不允许覆盖安装
 > （会报「应用未安装」）。
 > **卸载会清空应用内数据**（采集记录、照片、语音都存在应用私有目录里）。
 > 卸载前请务必确认：「我的 → 数据管理 → 完整备份(JSON)」已导出，并**把文件从手机里拷走**。
 >
-> 想让以后升级不用卸载、数据不丢，需要换成固定签名证书 —— 见文末「待办」。
+> **下一版起不用再卸载了** —— 固定签名机制已经写好并接入 CI（见文末「固定签名」），
+> 配置好之后，新包可以直接覆盖安装、App 内数据保留。
 
 ## 权限说明
 
@@ -60,6 +61,34 @@
 
 天地图 Key 已内置在 APK 里（构建时从 GitHub Secrets 注入），**不需要手动配置**，打开「地图」页就能看到政区图、地形图、影像图。
 
+## 固定签名（下一版生效，需一次性配置）
+
+**目的**：让以后的新包可以直接覆盖安装，**不必卸载、数据不丢**。
+
+**已就绪的部分**：
+
+- `app/patch-signing.js` —— 幂等地把签名配置注入 `app/build.gradle`（无凭据时自动跳过，不阻断构建）
+- 工作流里的 `Apply fixed signing` 步骤 —— 读取以下 Secrets
+- `make_keystore.py` —— 本机生成 PKCS#12 密钥并一键写入 Secrets
+  （用 Python `cryptography` 产出，**不需要装 JDK**）
+
+**你需要做的**：指定一个密码，然后执行
+
+```powershell
+cd "C:\Users\taozh\WorkBuddy\2026-09-21-22-34-32"
+$env:GH_TOKEN="<你的 GitHub Token>"
+& "C:\Users\taozh\.workbuddy\binaries\python\envs\default\Scripts\python.exe" `
+    make_keystore.py --p12 --password "<你定的密码>"
+```
+
+它会生成 `deploy/keystore/swlongevity.p12` 并写入 `KEYSTORE_B64` / `KS_PASS` / `KS_ALIAS`。
+
+> **密钥务必留好**：`deploy/keystore/swlongevity.p12` 丢了，就再也无法给同一应用签升级包，
+> 只能让所有人卸载重装（数据清空）。该目录已在 `.gitignore` 里，不会进仓库。
+>
+> 首次启用固定签名后**仍需卸载一次**（因为当前包的签名和固定密钥不同）；
+> 从那一刻往后的所有版本都可以直接覆盖安装。
+
 ## 重新构建（代码改动后）
 
 推送到 GitHub 的 `main` 分支即自动构建：
@@ -76,7 +105,6 @@ git push
 把 APK 取到本地（**必须带提交校验**，否则推送没触发构建时会把旧包当新包下载）：
 
 ```powershell
-cd "C:\Users\taozh\WorkBuddy\2026-09-21-22-34-32"
 $env:GH_TOKEN="<你的 GitHub Token>"
 python fetch_apk.py          # 只接受与本地 HEAD 同一提交的构建
 ```
@@ -87,19 +115,20 @@ python fetch_apk.py          # 只接受与本地 HEAD 同一提交的构建
 python verify_apk.py
 ```
 
-它会解析 APK 里的二进制清单，核对权限清单、`versionCode`/`versionName`、应用名、
-`assets/public` 与本地 `dist/` 是否逐文件一致、`geo.js` 是否为新版、Key 是否注入。
-报告写在 `apk_verify.txt`。
+它会解析 APK 里的二进制清单，核对 40 项：权限清单、`versionCode`/`versionName`、应用名、
+`assets/public` 与本地 `dist/` 是否逐文件一致、`geo.js` 是否为新版、天地图 Key 是否注入、
+**以及 v2.1 三项新功能是否真的在包里**。报告写在 `apk_verify.txt`。
 
 ## 已知事项
 
 | 事项 | 说明 |
 |---|---|
-| **每次构建签名都变** | 云构建用临时 debug 证书，升级必须卸载（丢数据）。要长期发放给课题组，建议下一步换成固定证书。 |
+| **每次构建签名都变** | 云构建用临时 debug 证书，升级必须卸载（丢数据）。固定签名机制已就绪，配置后即解决。 |
 | **桌面图标是框架默认图标** | 目前用的是 Capacitor 模板自带图标，不是项目 logo。网页版用的是 `app/icons/` 里的自绘图标。给一张图标源图即可换上。 |
 | **启动图是纯色** | Capacitor 默认启动图，未定制。 |
 | **APK 与网页版数据不互通** | 两者是各自独立的本地数据库。需要合并时用「我的 → 数据管理 → 完整备份(JSON)」导出后到另一端导入。 |
 | **卸载会清空数据** | 所有采集数据存在应用私有目录，卸载即删除。**外出前和收队后都要导出备份。** |
+| **「不完整」记录需回访补录** | 问卷可跳过必填提交，记录会标为不完整。导出的问卷 CSV 有「完整性」列，建议每次收队后按它筛一遍。 |
 
 ## 构建环境备注（排障用）
 
@@ -108,6 +137,9 @@ python verify_apk.py
   `commandlinetools-linux-11076708` 并用 `sdkmanager` 安装
   `platform-tools` / `platforms;android-34` / `build-tools;34.0.0`。
 - `app/android/` 与 `app/dist/` 都不入库，CI 每次重新生成 —— 所以对 Android 工程的修改
-  **必须**写成 `app/patch-android.js` 并挂在工作流里，直接改本地文件会在下次构建时被覆盖。
+  **必须**写成 `app/patch-android.js` / `app/patch-signing.js` 并挂在工作流里，
+  直接改本地文件会在下次构建时被覆盖。
 - 天地图 Key 通过 GitHub Secret `TDT_KEY` 注入，仓库内**不含**任何明文 Key。
 - 首次推送创建分支时 GitHub 不会触发 `push` 工作流，需手动 Run workflow 或再推一次。
+- GitHub API 的网络链路：`api.github.com` 直连与 `127.0.0.1:7890` 均可用；
+  环境变量里的 `58457` 已失效（脚本已改为自动轮询）。
