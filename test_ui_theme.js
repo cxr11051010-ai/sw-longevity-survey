@@ -246,7 +246,7 @@ if (fs.existsSync(wfPath)) {
  * ------------------------------------------------------------ */
 section('10. 缓存版本：SW 已升级以便客户端更新');
 const sw = fs.readFileSync(path.join(APP, 'sw.js'), 'utf8');
-ok('SW 版本号已升级到 v2.1.0', /cskc-v2\.1\.0/.test(sw));
+ok('SW 版本号已升级到 v2.2.0', /cskc-v2\.2\.0/.test(sw));
 ok('SW 含 skipWaiting', /skipWaiting/.test(sw));
 ok('SW 含 clients.claim', /clients\.claim/.test(sw));
 ok('SW 预缓存 css/app.css', /\.\/css\/app\.css/.test(sw));
@@ -312,7 +312,7 @@ if (fs.existsSync(pkgPath)) {
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
   ok('package.json 有 cap:patch 脚本', /patch-android\.js/.test(pkg.scripts['cap:patch'] || ''));
   ok('cap:sync 串上补丁（本地构包同样生效）', /cap:patch|patch-android\.js/.test(pkg.scripts['cap:sync'] || ''));
-  ok('version 已升到 2.1.0', pkg.version === '2.1.0', pkg.version);
+  ok('version 已升到 2.2.0', pkg.version === '2.2.0', pkg.version);
 }
 
 if (fs.existsSync(capPath)) {

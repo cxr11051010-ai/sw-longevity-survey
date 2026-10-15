@@ -11,13 +11,23 @@
 
 const Exporter = (() => {
 
+  /* 保存文件。
+     必须走 Saver：APK（Android WebView）里 <a download> + blob URL 是死的，
+     Capacitor 没注册 DownloadListener，点了完全没反应 —— 这是野外数据唯一的出口，
+     不能靠猜。Saver.saveBlob 在有原生桥时写进系统「下载」目录。
+     返回 Promise<{ok, where, message}>，调用方可据此给准确提示。 */
   function downloadFile(filename, blob) {
+    if (typeof window !== 'undefined' && window.Saver && window.Saver.saveBlob) {
+      return window.Saver.saveBlob(filename, blob);
+    }
+    // 极端兜底：save.js 未加载时退回旧行为
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = filename;
     document.body.appendChild(a);
     a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    return Promise.resolve({ ok: true, where: 'browser', message: '已下载' });
   }
 
   function timestamp() {
@@ -158,8 +168,8 @@ const Exporter = (() => {
   async function exportBackup() {
     const data = await buildBackup();
     const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
-    downloadFile(`西南科考采集备份_${timestamp()}.json`, blob);
-    return { records: data.records.length, media: data.media.length };
+    const res = await downloadFile(`西南科考采集备份_${timestamp()}.json`, blob);
+    return { records: data.records.length, media: data.media.length, save: res };
   }
 
   /* ---------- 导入 ---------- */

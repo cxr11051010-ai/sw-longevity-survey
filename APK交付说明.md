@@ -5,8 +5,8 @@
 | 项 | 值 |
 |---|---|
 | 文件 | `apk/西南科考采集v2.1-debug.apk`（`apk/app-debug.apk` 为同一份） |
-| 大小 | 3.74 MB（3,924,939 字节） |
-| SHA-256 | `6ed0274b19057aab9b07ee691c00c8a41ecea82fabc0d7dd15e35186dac7e0d1` |
+| 大小 | 3.74 MB（3,924,942 字节） |
+| SHA-256 | `71112f15a96997d7968c72b5c78d2d49de7d941f642b77e1c8e5d6b2f722d24c` |
 | 包名 | `cn.workbuddy.swlongevity.survey` |
 | 应用名 | 西南科考采集v2.0（显示名沿用，未改） |
 | 版本 | versionName 2.1.0 / versionCode 210 |
@@ -14,8 +14,10 @@
 | 目标系统 | Android 14（targetSdk 34） |
 | 签名 | debug 签名（可安装，不适合上架应用商店） |
 
-构建来源：GitHub Actions 运行 **#5**，提交 `6d67bb51a0`
-<https://github.com/cxr11051010-ai/sw-longevity-survey/actions/runs/38700624165>
+构建来源：GitHub Actions 运行 **#6**，提交 `6527835e64`
+<https://github.com/cxr11051010-ai/sw-longevity-survey/actions/runs/38701825224>
+
+> 运行 #5（提交 `6d67bb51a0`）产出的是同一份 v2.1 代码，仅 CI 配置不同；两者功能等价。
 
 ## 这一版新增的三项功能
 

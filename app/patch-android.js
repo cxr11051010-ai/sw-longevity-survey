@@ -28,8 +28,8 @@ const GRADLE = path.join(ANDROID, 'app/build.gradle');
 const STRINGS = path.join(ANDROID, 'app/src/main/res/values/strings.xml');
 
 const APP_NAME = '西南科考采集v2.0';
-const VERSION_NAME = '2.1.0';
-const VERSION_CODE = 210;
+const VERSION_NAME = '2.2.0';
+const VERSION_CODE = 220;
 
 const LOCATION_PERMISSIONS = [
   'ACCESS_COARSE_LOCATION',
@@ -56,6 +56,219 @@ const log = (ok, msg) => {
   console.log(`${ok ? '  ✓' : '  ✗'} ${msg}`);
   if (!ok) fail++;
 };
+
+/* 包名与 java 源码路径：从 capacitor.config.json 推导，不写死。
+   appId = cn.workbuddy.swlongevity.survey
+     → 目录 src/main/java/cn/workbuddy/swlongevity/survey/
+     → 文件 MainActivity.java */
+function packageInfo() {
+  let appId = 'cn.workbuddy.swlongevity.survey';
+  const cfgPath = path.join(__dirname, 'capacitor.config.json');
+  if (fs.existsSync(cfgPath)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+      if (cfg.appId) appId = String(cfg.appId);
+    } catch (e) { /* 用默认值 */ }
+  }
+  const dir = path.join(ANDROID, 'app/src/main/java', ...appId.split('.'));
+  return { appId, dir, file: path.join(dir, 'MainActivity.java') };
+}
+
+/* MainActivity 源码：注册 AndroidBridge 供 save.js 调用。
+   写入位置优先级：
+     MediaStore.Downloads（API 29+，免权限、出现在「下载」App 里）
+     → 应用外部私有目录 getExternalFilesDir(DIRECTORY_DOWNLOADS)（无需权限）
+     → 内部私有目录 filesDir（最终兜底，通过 FileProvider 才能被其他 App 取用，
+        但至少数据不丢；提示里会说明路径） */
+const MAIN_ACTIVITY_JAVA = (pkg) => `package ${pkg};
+
+import android.content.ContentValues;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+
+import com.getcapacitor.BridgeActivity;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+
+/**
+ * 本文件由 app/patch-android.js 生成，请勿手工修改 —— 会被下次构建覆盖。
+ *
+ * 存在意义：Capacitor 的 WebView 没注册 DownloadListener，
+ * 网页里的 <a download> + blob URL 在 APK 内点了没有任何反应。
+ * 这里给 H5 暴露一个同步的 saveBase64()，把导出文件真正写进「下载」目录。
+ */
+public class MainActivity extends BridgeActivity {
+
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        // 注册原生保存桥：window.AndroidBridge.saveBase64(name, mime, base64)
+        runOnUiThread(() -> {
+            WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+            if (wv != null) {
+                wv.addJavascriptInterface(new SaveBridge(), "AndroidBridge");
+            }
+        });
+    }
+
+    /** 供 H5 调用的保存实现。返回 JSON 字符串，便于前端判断成败。 */
+    public class SaveBridge {
+
+        @JavascriptInterface
+        public String saveBase64(String filename, String mime, String base64) {
+            if (filename == null || filename.trim().isEmpty()) {
+                return err("文件名为空");
+            }
+            if (base64 == null || base64.isEmpty()) {
+                return err("文件内容为空");
+            }
+            byte[] bytes;
+            try {
+                bytes = Base64.decode(base64, Base64.DEFAULT);
+            } catch (Throwable t) {
+                return err("内容解码失败: " + t.getMessage());
+            }
+            if (mime == null || mime.isEmpty()) {
+                mime = "application/octet-stream";
+            }
+
+            // ① Android 10+：走 MediaStore，落到公共「下载」目录，不需要任何权限
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                try {
+                    ContentValues cv = new ContentValues();
+                    cv.put(MediaStore.Downloads.DISPLAY_NAME, filename);
+                    cv.put(MediaStore.Downloads.MIME_TYPE, mime);
+                    cv.put(MediaStore.Downloads.IS_PENDING, 1);
+                    Uri uri = getContentResolver()
+                            .insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                    if (uri != null) {
+                        OutputStream os = getContentResolver().openOutputStream(uri);
+                        if (os != null) {
+                            os.write(bytes);
+                            os.flush();
+                            os.close();
+                            cv.clear();
+                            cv.put(MediaStore.Downloads.IS_PENDING, 0);
+                            getContentResolver().update(uri, cv, null, null);
+                            return ok("已保存到「下载」目录：" + filename);
+                        }
+                    }
+                } catch (Throwable t) {
+                    // 落到下面的 ② / ③ 继续尝试
+                }
+            }
+
+            // ② 应用外部私有目录（无需权限，文件管理器里能看到 Android/data/... 下）
+            File dir = null;
+            try {
+                dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+            } catch (Throwable ignored) { }
+            if (dir == null) {
+                dir = new File(getFilesDir(), "exports");   // ③ 内部私有目录兜底
+            }
+            if (!dir.exists() && !dir.mkdirs()) {
+                return err("无法创建保存目录");
+            }
+            File out = new File(dir, filename);
+            try {
+                FileOutputStream fos = new FileOutputStream(out);
+                fos.write(bytes);
+                fos.flush();
+                fos.close();
+                return ok("已保存：" + out.getAbsolutePath());
+            } catch (Throwable t) {
+                return err("写入失败: " + t.getMessage());
+            }
+        }
+
+        @JavascriptInterface
+        public String platform() {
+            return "android";
+        }
+
+        private String ok(String p) {
+            return "{\\"ok\\":true,\\"path\\":" + quote(p) + "}";
+        }
+
+        private String err(String m) {
+            return "{\\"ok\\":false,\\"error\\":" + quote(m) + "}";
+        }
+
+        private String quote(String s) {
+            StringBuilder sb = new StringBuilder("\\"");
+            for (int i = 0; i < s.length(); i++) {
+                char c = s.charAt(i);
+                if (c == '"' || c == '\\\\') sb.append('\\\\').append(c);
+                else if (c == '\\n') sb.append("\\\\n");
+                else if (c == '\\r') sb.append("\\\\r");
+                else sb.append(c);
+            }
+            return sb.append('"').toString();
+        }
+    }
+}
+`;
+
+/* 由 patch-android.js 生成，勿手改 */
+function mainActivityPatch(checkOnly) {
+  const info = packageInfo();
+  const expected = MAIN_ACTIVITY_JAVA(info.appId);
+  const marker = 'AndroidBridge';
+
+  if (!fs.existsSync(info.dir)) {
+    log(false, 'Java 源码目录不存在: ' + info.dir);
+    return;
+  }
+  const cur = fs.existsSync(info.file) ? fs.readFileSync(info.file, 'utf8') : '';
+  if (cur.includes(marker) && cur.includes('saveBase64')) {
+    log(true, 'MainActivity 已含原生保存桥（幂等，无需修改）');
+    return;
+  }
+  if (checkOnly) {
+    log(false, 'MainActivity 缺少原生保存桥 —— 导出按钮在 APK 里会失效');
+    return;
+  }
+  fs.writeFileSync(info.file, expected, 'utf8');
+  log(true, '已写入 MainActivity.java（含 saveBase64 原生桥）');
+}
+
+/* Android 9 及以下的回退路径需要写外部存储权限；
+   Android 10+ 走 MediaStore 不需要。用 maxSdkVersion 限定，避免新系统上多要权限。 */
+function legacyStoragePatch(checkOnly) {
+  const line = '    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />';
+  if (!fs.existsSync(MANIFEST)) {
+    log(false, 'AndroidManifest.xml 不存在');
+    return;
+  }
+  let xml = fs.readFileSync(MANIFEST, 'utf8');
+  if (xml.includes('WRITE_EXTERNAL_STORAGE')) {
+    log(true, 'WRITE_EXTERNAL_STORAGE（maxSdkVersion=28）已存在');
+    return;
+  }
+  if (checkOnly) {
+    log(false, '缺少 WRITE_EXTERNAL_STORAGE（旧系统导出会失败）');
+    return;
+  }
+  const note = '    <!-- 导出落盘：Android 9 及以下写公共下载目录需要此权限；\n'
+    + '         10+ 走 MediaStore 免权限，故用 maxSdkVersion 限定 -->';
+  const anchor = xml.indexOf('<uses-permission');
+  if (anchor > -1) {
+    const lineStart = xml.lastIndexOf('\n', anchor) + 1;
+    xml = xml.slice(0, lineStart) + note + '\n' + line + '\n' + xml.slice(lineStart);
+  } else {
+    xml = xml.replace(/<\/manifest>/, note + '\n' + line + '\n</manifest>');
+  }
+  fs.writeFileSync(MANIFEST, xml, 'utf8');
+  log(true, '已加入 WRITE_EXTERNAL_STORAGE（maxSdkVersion=28）');
+}
 
 function main() {
   const checkOnly = process.argv.includes('--check');
@@ -163,6 +376,14 @@ function main() {
       log(true, `已写入应用名「${APP_NAME}」`);
     }
   }
+
+  /* ---------- 4. MainActivity：注入原生文件保存桥 ---------- */
+  console.log('\n=== 4. MainActivity 导出落盘桥 ===');
+  mainActivityPatch(checkOnly);
+
+  /* ---------- 5. AndroidManifest：旧系统的存储权限 ---------- */
+  console.log('\n=== 5. 旧系统存储权限（Android 9 及以下回退用）===');
+  legacyStoragePatch(checkOnly);
 
   console.log('\n' + (fail ? `补丁未完整生效（${fail} 项问题）` : 'Android 补丁完成'));
   process.exit(fail ? 1 : 0);

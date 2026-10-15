@@ -652,11 +652,12 @@ const App = (() => {
     navigate('#/records');
   }
 
-  function exportCurrentRecord() {
+  async function exportCurrentRecord() {
     const r = state.currentRecord;
     if (!r) return;
     const blob = new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' });
-    Exporter.downloadFile(`${r.id}.json`, blob);
+    const res = await Exporter.downloadFile(`${r.id}.json`, blob);
+    toast(res.ok ? '已导出 · ' + res.message : '保存失败：' + res.message, res.ok ? 3000 : 5000);
   }
 
   /* ---------------- 问卷向导 ---------------- */
@@ -1278,24 +1279,29 @@ const App = (() => {
     try {
       if (kind === 'backup') {
         const r = await Exporter.exportBackup();
-        toast(`备份完成：${r.records} 条记录 / ${r.media} 个媒体文件`);
+        if (r.save && !r.save.ok) { toast('备份生成成功但保存失败：' + r.save.message, 5000); return; }
+        const where = r.save && r.save.where === 'android' ? '' : '（已下载）';
+        toast(`备份完成：${r.records} 条记录 / ${r.media} 个媒体文件${where}` + (r.save ? ' · ' + r.save.message : ''));
       } else if (kind === 'csv') {
         const recs = (await DB.records.all()).filter((r) => r.type === 'questionnaire');
         if (!recs.length) { toast('暂无问卷记录'); return; }
         const csv = Exporter.buildQuestionnaireCSV(recs, FORMS[ACTIVE_FORM_ID]);
-        Exporter.downloadFile(`问卷数据_${Exporter.timestamp()}.csv`, new Blob([csv], { type: 'text/csv' }));
-        toast(`已导出 ${recs.length} 份问卷`);
+        const res = await Exporter.downloadFile(`问卷数据_${Exporter.timestamp()}.csv`, new Blob([csv], { type: 'text/csv' }));
+        if (!res.ok) { toast('保存失败：' + res.message, 5000); return; }
+        toast(`已导出 ${recs.length} 份问卷 · ${res.message}`, 4000);
       } else if (kind === 'codebook') {
         const csv = Exporter.buildCodebookCSV(FORMS[ACTIVE_FORM_ID]);
-        Exporter.downloadFile(`问卷编码簿_${Exporter.timestamp()}.csv`, new Blob([csv], { type: 'text/csv' }));
-        toast('编码簿已导出');
+        const res = await Exporter.downloadFile(`问卷编码簿_${Exporter.timestamp()}.csv`, new Blob([csv], { type: 'text/csv' }));
+        if (!res.ok) { toast('保存失败：' + res.message, 5000); return; }
+        toast('编码簿已导出 · ' + res.message, 4000);
       } else if (kind === 'index') {
         const csv = await Exporter.buildRecordsIndexCSV();
-        Exporter.downloadFile(`记录清单_${Exporter.timestamp()}.csv`, new Blob([csv], { type: 'text/csv' }));
-        toast('记录清单已导出');
+        const res = await Exporter.downloadFile(`记录清单_${Exporter.timestamp()}.csv`, new Blob([csv], { type: 'text/csv' }));
+        if (!res.ok) { toast('保存失败：' + res.message, 5000); return; }
+        toast('记录清单已导出 · ' + res.message, 4000);
       }
     } catch (e) {
-      toast('导出失败：' + e.message);
+      toast('导出失败：' + e.message, 5000);
     }
   }
 

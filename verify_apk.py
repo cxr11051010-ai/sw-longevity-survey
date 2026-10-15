@@ -50,8 +50,8 @@ REPORT = os.path.join(WORK, "apk_verify.txt")
 
 PKG = "cn.workbuddy.swlongevity.survey"
 APP_NAME = "西南科考采集v2.0"
-VERSION_NAME = "2.1.0"
-VERSION_CODE = 210
+VERSION_NAME = "2.2.0"
+VERSION_CODE = 220
 
 # 必须声明的运行时权限（缺一条 = 对应功能在 WebView 里静默失败）
 REQUIRED_PERMS = [
@@ -351,7 +351,30 @@ def main():
     swz = "assets/public/sw.js"
     if swz in names:
         stxt = z.read(swz).decode("utf-8", "replace")
-        chk("cskc-v2.1.0" in stxt, "Service Worker 缓存版本为 v2.1.0")
+        chk("cskc-v2.2.0" in stxt, "Service Worker 缓存版本为 v2.2.0")
+
+    # ---------- 9. 数据导出链路（野外数据唯一出口） ----------
+    say("")
+    say("=== 9. 导出落盘链路（APK 内必须真的能导出）===")
+    savez = "assets/public/js/save.js"
+    chk(savez in names, "包内含 js/save.js（导出双通道模块）")
+    if savez in names:
+        stxt2 = z.read(savez).decode("utf-8", "replace")
+        chk("AndroidBridge" in stxt2, "save.js 会探测原生保存桥")
+        chk("saveBase64" in stxt2, "save.js 调用 saveBase64")
+        chk("saveBlob" in stxt2, "save.js 暴露统一 saveBlob")
+    if idx in names:
+        htxt = z.read(idx).decode("utf-8", "replace")
+        chk("./js/save.js" in htxt, "index.html 已引入 save.js")
+    if exz in names:
+        etxt2 = z.read(exz).decode("utf-8", "replace")
+        chk("Saver" in etxt2, "export.js 走 Saver 统一通道")
+        chk("a.download" not in etxt2 or "Saver" in etxt2,
+            "export.js 不再只依赖 <a download>（APK 里无效）")
+    # 原生侧：MainActivity 必须带保存桥，否则上面全是摆设
+    dex_found = any(n.endswith(".dex") for n in names)
+    chk(dex_found, "包内有 dex（原生代码已编译进来）")
+    say("  提示：MainActivity 的保存桥是 Java 源码级验证，见 patch-android.js --check")
 
     # ---------- 收尾 ----------
     say("")
