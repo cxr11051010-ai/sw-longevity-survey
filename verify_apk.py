@@ -53,6 +53,11 @@ APP_NAME = "西南科考采集v2.0"
 VERSION_NAME = "2.3.1"
 VERSION_CODE = 231
 
+# 固定签名密钥的证书指纹（SHA-256）。
+# 与 deploy/keystore/swlongevity.p12 对应，alias=swlongevity，有效期至 2056-10-08。
+# 换密钥时必须同步改这里 —— 否则验包会一直报「签名不一致」。
+FIXED_SIGN_FP = "17CB3B76B62695C9D52E11C8F31C8610EDB6E0FE8B8560691E33D9DA1E6733DB"
+
 # 必须声明的运行时权限（缺一条 = 对应功能在 WebView 里静默失败）
 REQUIRED_PERMS = [
     "android.permission.ACCESS_COARSE_LOCATION",
@@ -388,6 +393,41 @@ def main():
         "dex 内含 MediaStore 调用（Android 10+ 免权限落盘）")
     chk(b"SaveBridge" in blob, "dex 内含 SaveBridge 内部类")
     say("  导出链路已做源码级 + 字节码级双重验证")
+
+    # ---------- 10. 固定签名 ----------
+    # 为什么必须查：签名没生效时 CI 照样 success、APK 照样能装，
+    # 但队员升级无法覆盖安装 —— 只能卸载，而卸载会清空全部现场数据。
+    # 这是"构建成功"完全掩盖不了的失效，必须从包内证书取证。
+    say("")
+    say("=== 10. 固定签名（升级能否覆盖安装的唯一依据）===")
+    fp_list = []
+    try:
+        from cryptography.hazmat.primitives.serialization import pkcs7
+        from cryptography.hazmat.primitives import hashes as _hashes
+        sigz = [n for n in names
+                if n.startswith("META-INF/") and n.upper().endswith((".RSA", ".DSA", ".EC"))]
+        for n in sigz:
+            try:
+                for c in pkcs7.load_der_pkcs7_certificates(z.read(n)):
+                    fp_list.append((c.subject.rfc4514_string(),
+                                    c.fingerprint(_hashes.SHA256()).hex().upper()))
+            except Exception as e:
+                say("  ! %s 解析失败: %r" % (n, e))
+    except ImportError:
+        say("  （未安装 cryptography，跳过签名核验）")
+
+    if fp_list:
+        for subj, fp in fp_list:
+            say("  签名者: %s" % subj)
+            say("  指纹  : %s" % fp)
+        chk(any(fp == FIXED_SIGN_FP for _s, fp in fp_list),
+            "签名指纹与固定密钥一致（升级可覆盖安装）",
+            "实测 %s" % fp_list[0][1][:32] if fp_list else "")
+        # 只要出现 Android Debug，就说明回退成了每次构建都变的临时签名
+        chk(not any("Android Debug" in s for s, _f in fp_list),
+            "未回退到 Android Debug 临时签名（否则升级必须卸载）")
+    else:
+        say("  （未在包内找到 v1 签名证书）")
 
     # ---------- 收尾 ----------
     say("")
