@@ -98,7 +98,9 @@ jobs:
 
       # 固定签名：没有它，每次 CI 全新环境生成的 debug keystore 都不同，
       # 手机升级就必须先卸载，而卸载会清空 App 内全部数据。
-      # KEYSTORE_B64 若尚未写入 Secret，则本次自动生成并缓存（见下一步）。
+      # 注意：缺失 KEYSTORE_B64 / KS_PASS 时本步骤只是「静默跳过」，
+      # 不会自动生成密钥，构建仍会成功但产出的是又一次不同的 debug 签名。
+      # 密钥由本地 make_keystore.py 生成后写入 Secrets（见仓库根 deploy/keystore/）。
       - name: Apply fixed signing
         run: node patch-signing.js
         env:
