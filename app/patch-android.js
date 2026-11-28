@@ -28,8 +28,8 @@ const GRADLE = path.join(ANDROID, 'app/build.gradle');
 const STRINGS = path.join(ANDROID, 'app/src/main/res/values/strings.xml');
 
 const APP_NAME = '西南科考采集v2.0';
-const VERSION_NAME = '2.3.1';
-const VERSION_CODE = 231;
+const VERSION_NAME = '2.4.0';
+const VERSION_CODE = 240;
 
 const LOCATION_PERMISSIONS = [
   'ACCESS_COARSE_LOCATION',
