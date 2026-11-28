@@ -583,8 +583,10 @@ const FORMS = {
   },
 };
 
-/* 便于其他模块使用的快捷方式 */
-const ACTIVE_FORM_ID = 'changshou_202607';
+/* 便于其他模块使用的快捷方式。
+ * 2026-11 起，默认问卷切换为《西南科考长寿人群联合调查问卷》；
+ * 旧表单仍保留在 FORMS 中（历史记录可查看），见 questionnaire_202611.js。 */
+const ACTIVE_FORM_ID = 'lianhe_202611';
 const ACTIVE_FORM = FORMS[ACTIVE_FORM_ID];
 
 /**

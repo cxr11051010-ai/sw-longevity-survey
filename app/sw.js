@@ -6,7 +6,7 @@
  * ============================================================ */
 'use strict';
 
-const CACHE_NAME = 'cskc-v2.3.1';
+const CACHE_NAME = 'cskc-v2.4.0';
 const APP_SHELL = [
   './',
   './index.html',
@@ -23,6 +23,7 @@ const APP_SHELL = [
   './js/export.js',
   './js/app.js',
   './js/data/questionnaire.js',
+  './js/data/questionnaire_202611.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-192.png',
