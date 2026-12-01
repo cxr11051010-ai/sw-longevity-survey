@@ -174,7 +174,7 @@ const App = (() => {
       btn.disabled = true;
       delete btn.dataset.src;
       btn.textContent = '↻ 同一户再录一位';
-      if (hint) hint.textContent = '点「新建访谈」可选择访谈对象：长寿老人本人、家属/照护者、村干部。一户有多位受访者时用「同一户再录一位」自动带入户编号与村组信息。';
+      if (hint) hint.textContent = '点「新建访谈」选择要填的问卷：联合调查问卷（长寿老人本人）、村居环境A卷（村干部/知情人）、B表资料清单。一户有多位受访者时用「同一户再录一位」自动带入户编号与村组信息。';
       return;
     }
     const hh = (last.data && last.data.hhid) || '';

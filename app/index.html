@@ -87,7 +87,7 @@
             <button id="iv-new" class="btn btn-primary">＋ 新建访谈</button>
             <button id="iv-again" class="btn btn-outline" disabled>↻ 同一户再录一位</button>
           </div>
-          <div class="hint" id="iv-hint">点「新建访谈」可选择访谈对象：<b>长寿老人本人</b>、<b>家属/照护者</b>、<b>村干部</b>。一户有多位受访者时用「同一户再录一位」自动带入户编号与村组信息。</div>
+          <div class="hint" id="iv-hint">点「新建访谈」选择要填的问卷：<b>联合调查问卷</b>（长寿老人本人）、<b>村居环境A卷</b>（村干部/知情人）、<b>B表资料清单</b>。一户有多位受访者时用「同一户再录一位」自动带入户编号与村组信息。</div>
         </div>
 
         <div class="quick-grid">
@@ -398,12 +398,12 @@
 
   <!-- 访谈对象选择浮层（v2.3：老人 / 家属 / 村干部 多入口） -->
   <div id="pick-form" class="pick-mask" style="display:none">
-    <div class="pick-card" role="dialog" aria-label="选择访谈对象">
+    <div class="pick-card" role="dialog" aria-label="选择问卷">
       <div class="pick-head">
-        <span class="pick-title">选择访谈对象</span>
+        <span class="pick-title">选择问卷</span>
         <button id="pick-close" class="pick-x" aria-label="关闭">✕</button>
       </div>
-      <div class="pick-sub">不同对象对应不同提纲，可只填其中一部分，随时返回继续。</div>
+      <div class="pick-sub">三份问卷对应不同调查内容，可只填其中一部分，随时返回继续。</div>
       <div id="pick-list" class="pick-list"></div>
     </div>
   </div>
