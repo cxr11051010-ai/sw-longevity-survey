@@ -19,6 +19,8 @@ import base64
 import io
 import json
 import os
+import re
+import shutil
 import ssl
 import subprocess
 import sys
@@ -278,6 +280,18 @@ def main():
                     size = os.path.getsize(target)
                     say("    ✓ 已解出 APK: %s  (%.2f MB)" % (target, size / 1048576))
                     got.append(target)
+                    # 交付副本：按惯例命名「西南科考采集v<版本>.apk」
+                    try:
+                        with zipfile.ZipFile(target) as za:
+                            sw = za.read("assets/public/sw.js").decode("utf-8", "ignore")
+                        m = re.search(r"CACHE_NAME = 'cskc-v([\d.]+)'", sw)
+                        vname = m.group(1) if m else "snapshot"
+                        named = os.path.join(OUTDIR, "西南科考采集v%s.apk" % vname)
+                        shutil.copyfile(target, named)
+                        say("    ✓ 交付副本: %s" % named)
+                        got.append(named)
+                    except Exception as e:
+                        say("    （交付副本重命名跳过: %s）" % e)
 
     say("")
     say("=== 完成 ===")
