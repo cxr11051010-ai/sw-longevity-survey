@@ -54,11 +54,16 @@ function formShortName(formId) {
   return f.title.replace(/（.*?）|访谈提纲|调查问卷|问卷/g, '').trim() || f.title;
 }
 
-/** 判断题目当前是否应显示（跳转逻辑） */
+/** 判断题目当前是否应显示（跳转逻辑）
+ * showIf = { qid, op:'eq'|'in'|'includesAny', value|values }
+ *   eq           单选题等于某个选项序号
+ *   in           单选题命中 values 中任意一个序号（v2.4.3 新增）
+ *   includesAny  多选题命中 values 中任意一个序号 */
 function isQuestionVisible(q, values) {
   if (!q.showIf) return true;
   const v = values[q.showIf.qid];
   if (q.showIf.op === 'eq') return v === q.showIf.value;
+  if (q.showIf.op === 'in') return Array.isArray(q.showIf.values) && q.showIf.values.includes(v);
   if (q.showIf.op === 'includesAny') {
     if (!Array.isArray(v)) return false;
     return q.showIf.values.some((x) => v.includes(x));

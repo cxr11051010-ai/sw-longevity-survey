@@ -1,6 +1,6 @@
 {
   "name": "sw-longevity-field-survey",
-  "version": "2.4.2",
+  "version": "2.4.3",
   "description": "西南科考采集v2.0——西南及北部湾区长寿环境变化及特色生物质资源综合科学考察·野外多源数据采集终端",
   "scripts": {
     "start": "node server.js",

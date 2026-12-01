@@ -126,8 +126,11 @@ const Forms = (() => {
 
       /* —— 题干 —— */
       // v2.3：不再渲染红色星号。所有题目均为可跳过，未填只在提交时汇总提示。
+      // v2.4.3：题号徽章直接用 no 原值（联合问卷为 A01/B01…，A/B卷为 1/2/…），
+      //         不再额外拼 "Q" 前缀——纸质卷编号本身就是 A01 这种模块号。
       const head = el('div', 'q-head');
-      const noBadge = q.no ? `<span class="q-no">Q${q.no}</span>` : '';
+      const noBadge = (q.no !== undefined && q.no !== null && q.no !== '')
+        ? `<span class="q-no">${esc(String(q.no))}</span>` : '';
       head.appendChild(el('div', 'q-label', `${noBadge}<span>${esc(q.label)}</span>`));
       if (q.unit) head.appendChild(el('span', 'q-unit', `单位：${q.unit}`));
       box.appendChild(head);

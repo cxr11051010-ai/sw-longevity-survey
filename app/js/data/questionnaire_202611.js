@@ -755,6 +755,8 @@ const FORMS_202611 = {
           },
           {
             id: 'Q6a', type: 'radio', label: '【Q6 续】主要流向哪里？',
+            hint: '仅外出务工/经商较多或部分存在时填写',
+            showIf: { qid: 'Q6', op: 'in', values: [1, 2] },
             options: ['本区（县）其他村（社区）', '本市其他区（县）', '省内其他城市', '省外', '不清楚']
           },
           { id: 'Q7', no: 7, type: 'number', label: '本村（社区）2025年的集体经营收入：', unit: '万元' },
@@ -815,7 +817,7 @@ const FORMS_202611 = {
             id: 'Q13a', type: 'radio', label: '【Q13 续】上述项目是否与长寿文化或当地特色资源有关？',
             options: ['是', '否', '不清楚']
           },
-          { id: 'Q13b', type: 'text', label: '【Q13 续】若有关，代表性项目为：' },
+          { id: 'Q13b', type: 'text', label: '【Q13 续】若有关，代表性项目为：', showIf: { qid: 'Q13a', op: 'eq', value: 1 } },
         ],
       },
 
@@ -848,6 +850,8 @@ const FORMS_202611 = {
           },
           {
             id: 'Q17a', type: 'textgroup', label: '【Q17 续】供水设施情况：',
+            hint: '饮用水含自来水/泉水/井水/河湖水/雨水时填写',
+            showIf: { qid: 'Q17', op: 'includesAny', values: [1, 2, 3, 4, 5] },
             fields: [
               { id: 'main', label: '最主要的类型' },
               { id: 'loc', label: '主要水源或供水设施位置' },
@@ -862,6 +866,7 @@ const FORMS_202611 = {
           {
             id: 'Q18a', type: 'multi', label: '【Q18 续】如有发生，原因为（多选）：',
             hint: '仅发生过缺水/停供的填写',
+            showIf: { qid: 'Q18', op: 'in', values: [2, 3, 4] },
             options: ['水源不足', '管网故障', '水质问题', '停电', '其他']
           },
           {
@@ -872,12 +877,12 @@ const FORMS_202611 = {
             id: 'Q20', no: 20, type: 'radio', label: '本村（社区）居民在日常中是否反映过饮用水异味、浑浊等问题？',
             options: ['经常', '偶尔', '基本没有', '不清楚']
           },
-          { id: 'Q20a', type: 'text', label: '【Q20 续】如有发生，主要季节/位置为：' },
+          { id: 'Q20a', type: 'text', label: '【Q20 续】如有发生，主要季节/位置为：', showIf: { qid: 'Q20', op: 'in', values: [1, 2] } },
           {
             id: 'Q21', no: 21, type: 'multi', label: '本村（社区）居民家庭常用的生活燃料有哪些？（多选）',
             options: ['电', '液化气', '天然气', '柴草', '煤', '沼气', '其他', '不清楚']
           },
-          { id: 'Q21a', type: 'text', label: '【Q21 续】最常见的类型为：' },
+          { id: 'Q21a', type: 'text', label: '【Q21 续】最常见的类型为：', showIf: { qid: 'Q21', op: 'includesAny', values: [1, 2, 3, 4, 5, 6] } },
           {
             id: 'Q22', no: 22, type: 'radio', label: '本村（社区）居民的生活污水通常怎样处理？',
             options: ['集中管网处理', '分散设施处理', '以户用化粪池等为主', '多数直接排放/无处理', '多方式并存', '不清楚']
@@ -886,7 +891,7 @@ const FORMS_202611 = {
             id: 'Q23', no: 23, type: 'radio', label: '本村（社区）居民的生活垃圾通常怎样收集和处理？',
             options: ['定期集中收运出村（社区）', '村（社区）内集中处理', '家庭自行处理为主', '多方式并存', '不清楚']
           },
-          { id: 'Q23a', type: 'text', label: '【Q23 续】如有收集/处理困难，主要为：' },
+          { id: 'Q23a', type: 'text', label: '【Q23 续】如有收集/处理困难，主要为：', showIf: { qid: 'Q23', op: 'in', values: [2, 3, 4] } },
           {
             id: 'Q24', no: 24, type: 'radio', label: '家庭卫生厕所普及情况：',
             options: ['基本普及', '多数有', '少数有', '基本没有', '不清楚']
@@ -922,13 +927,15 @@ const FORMS_202611 = {
             id: 'Q29', no: 29, type: 'multi', label: '对本村（社区）影响最大的一次自然灾害造成了哪些后果？（多选）',
             options: ['人员伤亡', '房屋受损', '道路中断', '供水/供电/通信中断', '就医服务受阻', '农林牧渔业损失', '其他', '不清楚']
           },
-          { id: 'Q29a', type: 'text', label: '【Q29 续】本次灾害的类型及发生年份：' },
+          { id: 'Q29a', type: 'text', label: '【Q29 续】本次灾害的类型及发生年份：', showIf: { qid: 'Q28', op: 'includesAny', values: [1, 2, 3, 4, 5, 6, 7, 8, 9] } },
           {
             id: 'Q30', no: 30, type: 'multi', label: '本村（社区）的灾害预警通过哪些方式传达？（多选）',
             options: ['广播', '短信', '电话', '微信群', '干部上门', '邻里转告', '其他', '无固定方式', '不清楚']
           },
           {
             id: 'Q30a', type: 'radio', label: '【Q30 续】村内独居、高龄或失能老人是否有人确认收到过灾害预警：',
+            hint: '有固定预警传达方式时填写',
+            showIf: { qid: 'Q30', op: 'includesAny', values: [1, 2, 3, 4, 5, 6, 7] },
             options: ['有', '无', '不清楚']
           },
           {
@@ -952,6 +959,8 @@ const FORMS_202611 = {
           },
           {
             id: 'Q33a', type: 'multi', label: '【Q33 续】存在哪些困难（多选）：',
+            hint: '居民有就医去处时填写',
+            showIf: { qid: 'Q33', op: 'includesAny', values: [1, 2, 3, 4] },
             options: ['距离/交通', '费用', '药品', '诊疗能力', '无明显困难', '其他']
           },
           {
@@ -964,6 +973,8 @@ const FORMS_202611 = {
           },
           {
             id: 'Q35a', type: 'radio', label: '【Q35 续】运行情况如何：',
+            hint: '村内存在老年服务场所时填写',
+            showIf: { qid: 'Q35', op: 'includesAny', values: [1, 2, 3, 4] },
             options: ['常态运行', '间歇运行', '基本未运行', '不清楚']
           },
           {
@@ -972,6 +983,8 @@ const FORMS_202611 = {
           },
           {
             id: 'Q36a', type: 'radio', label: '【Q36 续】服务/帮助频率：',
+            hint: '老年人能获得服务或帮助时填写',
+            showIf: { qid: 'Q36', op: 'includesAny', values: [1, 2, 3, 4, 5] },
             options: ['每周', '每月', '每季度', '每半年', '每年', '不定期', '不清楚']
           },
           {
@@ -980,6 +993,8 @@ const FORMS_202611 = {
           },
           {
             id: 'Q37a', type: 'textgroup', label: '【Q37 续】如有：',
+            hint: '村内设有专门帮扶机制时填写',
+            showIf: { qid: 'Q37', op: 'in', values: [1, 2] },
             fields: [
               { id: 'who', label: '主要执行者（团体）' },
               { id: 'freq', label: '频率' },

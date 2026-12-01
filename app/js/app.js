@@ -283,8 +283,8 @@ const App = (() => {
     const el = $('#me-gps-perm');
     if (el) {
       el.textContent = label;
-      el.style.color = s.perm === Geo.PERM.GRANTED ? 'var(--accent-mint)'
-        : s.needAction ? '#ffe9a8' : 'var(--danger)';
+      el.style.color = s.perm === Geo.PERM.GRANTED ? 'var(--accent)'
+        : s.needAction ? '#8a6d00' : 'var(--danger)';
     }
     const hint = $('#me-gps-hint');
     if (hint) hint.textContent = s.hint || '定位正常。';
@@ -1028,6 +1028,19 @@ const App = (() => {
     }
   }
 
+  /** 当前取值下本节可见的题目 id 列表（跳转逻辑实时生效用） */
+  function visibleQids(qs, values) {
+    const ids = [];
+    qs.forEach((q) => { if (Forms.isQuestionVisible(q, values)) ids.push(q.id); });
+    return ids;
+  }
+
+  /** toast 里用的题目简称：去掉【…】前缀并截断 */
+  function shortLabel(q) {
+    return String(q && q.label || '').replace(/^【[^】]*】/, '').slice(0, 12)
+      + (String(q && q.label || '').length > 12 ? '…' : '');
+  }
+
   function renderWizardSection() {
     const w = state.wizard;
     const form = FORMS[w.formId];
@@ -1036,9 +1049,32 @@ const App = (() => {
     $('#form-sectitle').textContent = formSectionTitle(form, w.sectionIdx);
     const qs = formSectionQuestions(form, w.sectionIdx);
     const host = $('#form-body');
+    w._visible = visibleQids(qs, w.values); // 渲染时快照，供 onChange 比对可见题集合
     Forms.renderSection(host, form, qs, w.values, {
       mode: 'edit',
-      onChange: () => { scheduleDraftSave(); renderFormNav(); },
+      onChange: (qid) => {
+        scheduleDraftSave();
+        renderFormNav();
+        /* v2.4.3 跳转实时生效：闸题答案变化 → 可见题集合变化 →
+           立即重渲染本节（保持滚动位置），并 toast 提醒隐藏/新增的题。 */
+        const nowVisible = visibleQids(qs, w.values);
+        const before = w._visible || nowVisible;
+        const hidden = before.filter((id) => !nowVisible.includes(id));
+        const shown = nowVisible.filter((id) => !before.includes(id));
+        if (hidden.length || shown.length) {
+          w._visible = nowVisible;
+          const y = window.scrollY;
+          renderWizardSection();
+          window.scrollTo(0, y);
+          if (hidden.length && shown.length) {
+            toast(`「${shortLabel(qs.find((x) => x.id === hidden[0]))}」等 ${hidden.length} 题无需填写已隐藏；另新增 ${shown.length} 题需填写`);
+          } else if (hidden.length) {
+            toast(`按跳转逻辑，「${shortLabel(qs.find((x) => x.id === hidden[0]))}」等 ${hidden.length} 题无需填写，已自动隐藏`);
+          } else if (shown.length) {
+            toast(`根据刚才的回答，新增 ${shown.length} 题需要填写`);
+          }
+        }
+      },
     });
     $('#form-prev').style.visibility = w.sectionIdx === 0 ? 'hidden' : 'visible';
     $('#form-next').textContent = w.sectionIdx === total - 1 ? '✓ 提交问卷' : '下一步 →';

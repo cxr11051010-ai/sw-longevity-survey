@@ -186,15 +186,17 @@ ok('CSS 有 icon-btn 样式', /\.icon-btn\s*\{/.test(css));
 ok('JS 更新日期文案', /\$\('#home-date'\)\.textContent/.test(appJs));
 ok('JS 更新记录总数', /\$\('#all-count'\)/.test(appJs));
 
-/* 深色主题下的可读性 */
-section('8. 可读性：深色背景上的文字对比');
-ok('基础文字为白色', /--text:\s*#fff/i.test(rootRule));
-ok('输入框文字为白色', /\.in-text[\s\S]{0,400}color:\s*#fff/.test(css));
+/* 浅色主题下的可读性（v2.4.3：深色 → 浅色，浅底黑字野外更易读） */
+section('8. 可读性：浅色背景上的文字对比');
+ok('基础文字为深色', /--text:\s*#1c2b22/i.test(rootRule));
+ok('背景为浅色渐变（非纯白）', /--bg-top:\s*#eef5ec/i.test(rootRule) && /--bg-bottom:\s*#f8f3e0/i.test(rootRule));
+ok('输入框为白底深字', /\.in-text[\s\S]{0,400}color:\s*var\(--text\)/.test(css));
 ok('输入框 placeholder 用弱化色', /\.in-text::placeholder/.test(css));
-ok('选项文字为白色', /\.opt-text\s*\{[^}]*color:\s*#fff/.test(css));
-ok('题目标题为白色', /\.q-label\s*\{[^}]*color:\s*#fff/.test(css));
+ok('选项文字为深色', /\.opt-text\s*\{[^}]*color:\s*var\(--text\)/.test(css));
+ok('题目标题为深色', /\.q-label\s*\{[^}]*color:\s*var\(--text\)/.test(css));
 ok('select 与 input 同色系', /\.in-text,\s*\.in-select/.test(css));
-ok('leaflet 缩放控件适配深色', /\.leaflet-control-zoom a/.test(css));
+ok('leaflet 缩放控件适配浅色', /\.leaflet-control-zoom a/.test(css));
+ok('主按钮为深绿底白字', /\.btn-primary\s*\{[^}]*background:\s*var\(--accent\)/.test(css));
 
 /* ------------------------------------------------------------
  * 9. 打包相关配置齐备（GitHub Actions 出 APK 用）
