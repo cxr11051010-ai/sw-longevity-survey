@@ -50,8 +50,8 @@ REPORT = os.path.join(WORK, "apk_verify.txt")
 
 PKG = "cn.workbuddy.swlongevity.survey"
 APP_NAME = "西南科考采集v2.0"
-VERSION_NAME = "2.3.1"
-VERSION_CODE = 231
+VERSION_NAME = "2.4.0"
+VERSION_CODE = 240
 
 # 固定签名密钥的证书指纹（SHA-256）。
 # 与 deploy/keystore/swlongevity.p12 对应，alias=swlongevity，有效期至 2056-10-08。
