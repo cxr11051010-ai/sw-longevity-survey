@@ -1195,7 +1195,7 @@ const App = (() => {
         if (!f) return;
         preview.innerHTML = '<div class="hint">处理中…</div>';
         try {
-          const { blob } = await Media.compressImage(f, 1600, 0.85);
+          const { blob } = await Media.compressImage(f, 1600, 0.85, Media.stampLines(state.profile.village || ''));
           const url = URL.createObjectURL(blob);
           preview.innerHTML = `<img src="${url}">`;
           preview._blob = blob;
@@ -1559,7 +1559,7 @@ const App = (() => {
     for (const f of files) {
       if (!/^image\//.test(f.type || '')) continue;
       try {
-        const { blob } = await Media.compressImage(f, 1600, 0.85);
+        const { blob } = await Media.compressImage(f, 1600, 0.85, Media.stampLines(state.profile.village || ''));
         wpPhotos.push({ blob, url: URL.createObjectURL(blob) });
         n++;
       } catch (e) { /* 单张失败跳过，不影响其它 */ }
@@ -1588,7 +1588,7 @@ const App = (() => {
     for (const f of files) {
       if (!/^image\//.test(f.type || '')) continue;
       try {
-        const { blob } = await Media.compressImage(f, 1600, 0.85);
+        const { blob } = await Media.compressImage(f, 1600, 0.85, Media.stampLines((record && record.village) || state.profile.village || ''));
         await DB.media.put({
           id: `${record.id}:photo${idx++}`,
           recordId: record.id, qid: 'waypoint', kind: 'photo',

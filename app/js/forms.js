@@ -527,7 +527,7 @@ const Forms = (() => {
         const f = fileInput.files[0];
         if (!f) return;
         try {
-          const { blob } = await Media.compressImage(f, 1280, 0.8);
+          const { blob } = await Media.compressImage(f, 1280, 0.8, (Media.stampLines && Media.stampLines()) || null);
           const dataURL = await Media.blobToDataURL(blob);
           values[key] = dataURL;
           renderPreview(dataURL);

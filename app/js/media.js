@@ -4,8 +4,24 @@
 'use strict';
 
 const Media = (() => {
-  /** 照片文件压缩：最长边 maxEdge，JPEG quality */
-  function compressImage(file, maxEdge = 1600, quality = 0.85) {
+  /** 水印行构造：第1行 = 村名 · 拍摄时间；第2行 = 经纬度（±精度）
+   *  village 缺省时不加前缀；GPS 未定位时只输出时间行。 */
+  function stampLines(village) {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const t = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    const lines = [(village ? village + ' · ' : '') + t];
+    try {
+      const s = (typeof Geo !== 'undefined') && Geo.status();
+      if (s && s.last) lines.push(Geo.fmtPos(s.last));
+    } catch (e) { /* 无 Geo 环境时只打时间 */ }
+    return lines;
+  }
+
+  /** 照片文件压缩：最长边 maxEdge，JPEG quality。
+   *  wmLines 非空时在右下角烙水印（右对齐、无底条）：
+   *  采样水印区背景亮度自适应字色（暗背景白字 / 亮背景黑字），加对比描边保证清晰。 */
+  function compressImage(file, maxEdge = 1600, quality = 0.85, wmLines = null) {
     return new Promise((resolve, reject) => {
       const img = new Image();
       const url = URL.createObjectURL(file);
@@ -17,7 +33,40 @@ const Media = (() => {
           h = Math.round(h * scale);
           const canvas = document.createElement('canvas');
           canvas.width = w; canvas.height = h;
-          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          if (wmLines && wmLines.length) {
+            const fs = Math.max(14, Math.round(w * 0.028));
+            const lh = Math.round(fs * 1.4);
+            const padX = Math.round(fs * 0.7);
+            const padY = Math.round(fs * 0.55);
+            const barH = padY * 2 + lh * wmLines.length;
+            /* 采样水印区背景平均亮度 → 暗背景用白字，亮背景用黑字 */
+            let lum = 128;
+            try {
+              const rw = Math.min(w, Math.round(w * 0.6));
+              const rh = Math.min(h, barH + Math.round(fs));
+              const d = ctx.getImageData(w - rw, h - rh, rw, rh).data;
+              let sum = 0, n = 0;
+              for (let i = 0; i + 2 < d.length; i += 16) {
+                sum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+                n++;
+              }
+              if (n) lum = sum / n;
+            } catch (e) { /* getImageData 不可用时按中间灰处理 */ }
+            const onDark = lum < 128;
+            ctx.textBaseline = 'top';
+            ctx.textAlign = 'right';
+            ctx.font = `${fs}px -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif`;
+            ctx.lineWidth = Math.max(2, Math.round(fs * 0.14));
+            ctx.strokeStyle = onDark ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.9)';
+            ctx.fillStyle = onDark ? '#FFFFFF' : '#1A1A1A';
+            wmLines.forEach((t, i) => {
+              const y = h - barH + padY + i * lh;
+              ctx.strokeText(t, w - padX, y);
+              ctx.fillText(t, w - padX, y);
+            });
+          }
           canvas.toBlob(
             (blob) => {
               URL.revokeObjectURL(url);
@@ -153,5 +202,5 @@ const Media = (() => {
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
 
-  return { compressImage, Recorder, blobToDataURL, dataURLtoBlob, humanSize, fmtDuration };
+  return { compressImage, stampLines, Recorder, blobToDataURL, dataURLtoBlob, humanSize, fmtDuration };
 })();
