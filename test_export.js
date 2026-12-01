@@ -126,7 +126,7 @@ function bootApp({ bridge } = {}) {
   `);
 
   const scripts = ['js/db.js', 'js/geo.js', 'js/media.js', 'js/save.js', 'js/maps.js',
-    'js/data/questionnaire.js', 'js/forms.js', 'js/export.js', 'js/app.js'];
+    'js/data/questionnaire.js', 'js/data/questionnaire_202611.js', 'js/forms.js', 'js/export.js', 'js/app.js'];
   const merged = scripts.map((s) => fs.readFileSync(path.join(APP, s), 'utf8'))
     .join('\n;\n').replace(/^(const|let)\s+([A-Za-z_$][\w$]*)\s*=/gm, 'var $2 = window.$2 =');
   let err = null;
@@ -219,7 +219,7 @@ function bootApp({ bridge } = {}) {
 
   // 塞一份问卷记录，否则「问卷数据 CSV」会因无数据提前返回
   await ui.w.DB.records.put({
-    id: 'r1', type: 'questionnaire', formId: 'changshou_202607',
+    id: 'r1', type: 'questionnaire', formId: 'lianhe_202611',
     title: 'GXB-2026-001 王秀英', village: '重庆市长寿区石堰镇兴隆村',
     data: { county: '长寿区', township: '石堰镇', village: '兴隆村', hhid: 'GXB-2026-001', resp_name: '王秀英', Q1: '女' },
     incomplete: false, missingCount: 0,

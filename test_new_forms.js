@@ -141,12 +141,11 @@ function delay(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
   console.log('\n=== 2. 注册表 ===');
   const list = window.listForms();
-  t('共 6 张表单', list.length === 6, 'got ' + list.length);
+  t('共 3 张表单（旧表单已删除）', list.length === 3, 'got ' + list.length);
   t('第1张 = 联合问卷（核心）', list[0].id === 'lianhe_202611' && list[0].badge === '核心');
   t('第2张 = A卷（配套）', list[1].id === 'envA_202611');
   t('第3张 = B表（配套）', list[2].id === 'envB_202611');
-  t('第4张 = 旧个人问卷（旧版）', list[3].id === 'changshou_202607' && list[3].badge === '旧版');
-  t('旧表单仍在 FORMS（历史记录可看）', !!window.FORMS.changshou_202607 && !!window.FORMS.family_2026 && !!window.FORMS.village_cadre_2026);
+  t('旧表单已从 FORMS 删除', !window.FORMS.changshou_202607 && !window.FORMS.family_2026 && !window.FORMS.village_cadre_2026);
 
   console.log('\n=== 3. 三张新表单逐节渲染 ===');
   const host = document.querySelector('#form-body');
@@ -268,6 +267,25 @@ function delay(ms) { return new Promise((r) => setTimeout(r, ms)); }
     cbOk = cb && cb.includes('QA01') && cb.includes('从不饮酒');
   } catch (e) { cbOk = '异常: ' + e.message; }
   t('联合问卷编码簿可生成', cbOk === true, String(cbOk).slice(0, 120));
+
+  console.log('\n=== 8. 已下线问卷记录的降级显示 ===');
+  try {
+    await window.DB.records.put({
+      id: 'LEGACY_TEST_1', type: 'questionnaire', formId: 'changshou_202607',
+      title: '旧表单遗留记录', data: { Q1: 1, Q2: '测试答案' }, createdAt: Date.now(),
+    });
+    window.location.hash = '#/record/LEGACY_TEST_1';
+    window.dispatchEvent(new window.Event('hashchange'));
+    await delay(200);
+    const bodyTxt = document.querySelector('#record-body').textContent || '';
+    t('旧表单记录详情不崩，显示「已下线」提示', bodyTxt.includes('已下线'), bodyTxt.slice(0, 80));
+    t('旧表单记录原始答案仍可见', bodyTxt.includes('Q1') && bodyTxt.includes('测试答案'));
+    window.location.hash = '#/home';
+    window.dispatchEvent(new window.Event('hashchange'));
+    await delay(100);
+  } catch (e) {
+    t('旧表单记录详情不崩，显示「已下线」提示', false, '异常: ' + e.message);
+  }
 
   console.log('\n========================================');
   console.log(`结果: ${pass} 通过 / ${fail} 失败`);

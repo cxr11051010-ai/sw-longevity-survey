@@ -5,8 +5,8 @@
  *   2.《长寿村居环境调查_A表_11.27.docx》        → envA_202611
  *   3.《长寿村居环境调查_B表_11.27.docx》        → envB_202611
  *
- * 旧表单（changshou_202607 / family_2026 / village_cadre_2026）保留在
- * questionnaire.js 中：历史记录仍可查看，注册表里降级为「旧版」。
+ * 202607 版三张旧表单已于 2026-12 删除（questionnaire.js 只留骨架）；
+ * 旧表单的历史记录仍可查看（app.js 对缺失 schema 的记录走「已下线」降级展示）。
  *
  * 题号约定：联合问卷沿用纸质卷的模块编号（A01…Z11），
  *           便于调查员纸质卷与 App 对照。
@@ -1125,7 +1125,7 @@ const FORMS_202611 = {
 /* ---- 注册进全局 FORMS（questionnaire.js 已加载，此处追加） ---- */
 Object.assign(FORMS, FORMS_202611);
 
-/* ---- 更新注册表：新表单置前，旧表单降级为「旧版」 ---- */
+/* ---- 更新注册表：三张现行问卷按 order 排序 ---- */
 FORM_REGISTRY.push(
   {
     id: 'lianhe_202611',
@@ -1152,16 +1152,3 @@ FORM_REGISTRY.push(
     desc: 'B表资料补充清单跟踪（勾选已收到）',
   }
 );
-
-/* 旧表单统一降级，仍可选填、历史记录仍可查看 */
-(function demoteLegacy() {
-  const LEGACY = {
-    changshou_202607: { order: 91, badge: '旧版', countLabel: '75题 · 约30分钟', desc: '7月版个人问卷（已被联合问卷取代）' },
-    family_2026: { order: 92, badge: '旧版', countLabel: '29题 · 约15-20分钟', desc: '子女/照护者问卷（旧版）' },
-    village_cadre_2026: { order: 93, badge: '旧版', countLabel: '30题 · 约15-20分钟', desc: '村干部访谈提纲（旧版，由A卷取代）' },
-  };
-  FORM_REGISTRY.forEach((m) => {
-    const L = LEGACY[m.id];
-    if (L) Object.assign(m, L, { type: 'legacy' });
-  });
-})();

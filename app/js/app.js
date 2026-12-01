@@ -672,8 +672,12 @@ const App = (() => {
     list.innerHTML = filtered.map((r) => {
       const tm = TYPE_META[r.type] || TYPE_META.note;
       // v2.3：问卷记录标出访谈对象，多套问卷混排时一眼可辨
-      const tag = (r.type === 'questionnaire' && r.formId && FORMS[r.formId] && r.formId !== ACTIVE_FORM_ID)
-        ? `<span class="rec-formtag">${esc(formShortName(r.formId))}</span>` : '';
+      // v2.4：schema 已下线的旧问卷记录标「已下线」，不误套现行问卷
+      const tag = (r.type === 'questionnaire' && r.formId && r.formId !== ACTIVE_FORM_ID)
+        ? (FORMS[r.formId]
+            ? `<span class="rec-formtag">${esc(formShortName(r.formId))}</span>`
+            : `<span class="rec-formtag">已下线</span>`)
+        : '';
       return `<div class="rec-item" data-id="${r.id}">
         <div class="rec-icon" style="background:${(Maps.TYPE_STYLE[r.type] || Maps.TYPE_STYLE.note).color}">${tm.icon}</div>
         <div class="rec-main">
@@ -710,6 +714,20 @@ const App = (() => {
     }
 
     if (r.type === 'questionnaire') {
+      if (r.formId && !FORMS[r.formId]) {
+        /* 该问卷 schema 已下线（如 202607 版旧表单）：原样列出提交的答案，不再误套现行问卷 */
+        body += `<div class="detail-flag">ⓘ 该问卷（${esc(r.formId)}）已下线，以下为此前提交的原始数据</div>`;
+        const entries = Object.entries(r.data || {});
+        if (entries.length) {
+          body += '<div class="detail-sec">原始答卷</div>';
+          entries.forEach(([k, v]) => {
+            const s = (typeof v === 'object' && v !== null) ? JSON.stringify(v) : String(v);
+            body += `<div class="detail-note"><b>${esc(k)}</b>：${esc(s)}</div>`;
+          });
+        } else {
+          body += '<div class="hint">（无可展示的答卷数据）</div>';
+        }
+      } else {
       const form = FORMS[r.formId] || ACTIVE_FORM;
       const values = Object.assign({}, r.data);
       // 预填附件照片
@@ -730,6 +748,7 @@ const App = (() => {
       }
       body += `<button class="btn btn-primary btn-block" id="detail-add-resp" type="button">👥 为同一户再录一位受访者</button>
         <div class="hint" style="margin-top:8px">一户有多位老人时用这个按钮：自动带入户编号、县乡村组与调查信息，只需改受访者姓名。</div>`;
+      }
     } else if (r.type === 'note') {
       body += `<div class="detail-note">${esc(r.data.text || '').replace(/\n/g, '<br>')}</div>`;
     } else if (r.type === 'photo') {
@@ -1257,7 +1276,7 @@ const App = (() => {
     const name = (e && e.name) || '';
     const msg = (e && e.message) || '';
     if (name === 'NotAllowedError' || /denied|permission/i.test(msg)) {
-      return '未获得麦克风权限：请到手机「设置 → 应用 → 西南科考采集v2.0 → 权限」里允许录音，然后重试';
+      return '未获得麦克风权限：请到手机「设置 → 应用 → 西南科考采集 → 权限」里允许录音，然后重试';
     }
     if (name === 'NotFoundError' || /no.*(device|microphone)/i.test(msg)) {
       return '没找到麦克风设备';

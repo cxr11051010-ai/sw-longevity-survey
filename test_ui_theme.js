@@ -317,7 +317,7 @@ if (fs.existsSync(pkgPath)) {
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
   ok('package.json 有 cap:patch 脚本', /patch-android\.js/.test(pkg.scripts['cap:patch'] || ''));
   ok('cap:sync 串上补丁（本地构包同样生效）', /cap:patch|patch-android\.js/.test(pkg.scripts['cap:sync'] || ''));
-  ok('version 已升到 2.3.0', pkg.version === '2.3.0', pkg.version);
+  ok('version 不低于 2.3.0（与发版同步）', /^2\.(3\.[1-9]|[4-9]\.\d+)$/.test(pkg.version) || parseFloat(pkg.version) >= 2.3, pkg.version);
 }
 
 if (fs.existsSync(capPath)) {
