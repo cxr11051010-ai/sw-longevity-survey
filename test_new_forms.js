@@ -176,7 +176,7 @@ function delay(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
   const f19 = form.sections.find((s) => s.id === 'MF').questions.find((q) => q.id === 'F19');
   renderQs([f19], {});
-  t('F19 食物频率表渲染 21 行', host.querySelectorAll('.grid-row').length === 21, 'got ' + host.querySelectorAll('.grid-row').length);
+  t('F19 食物频率表渲染 22 行', host.querySelectorAll('.grid-row').length === 22, 'got ' + host.querySelectorAll('.grid-row').length);
 
   const h01 = form.sections.find((s) => s.id === 'MH').questions.find((q) => q.id === 'H01');
   renderQs([h01], {});
