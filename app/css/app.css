@@ -205,7 +205,7 @@ textarea.in-text { resize: vertical; }
   display: flex; align-items: center; justify-content: center; cursor: pointer;
 }
 .menu-btn { letter-spacing: 2px; font-weight: 700; }
-.home-title { font-size: 40px; font-weight: 400; letter-spacing: -0.5px; line-height: 1.1; margin-bottom: 6px; color: var(--green-dark); }
+.home-title { font-size: 40px; font-weight: 700; letter-spacing: -0.5px; line-height: 1.1; margin-bottom: 6px; color: var(--green-dark); }
 .home-date { font-size: 14px; color: var(--text-2); margin-bottom: 6px; }
 
 .home-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
@@ -407,7 +407,8 @@ textarea.in-text { resize: vertical; }
   border-bottom: 1px solid rgba(46, 125, 50, 0.14); backdrop-filter: blur(14px);
 }
 .form-head-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-.form-head-row b { font-size: 15.5px; color: var(--text); }
+.form-head-row b { font-size: 15.5px; color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#form-exit { white-space: nowrap; flex-shrink: 0; }
 .form-progress-row { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: 13.5px; color: var(--text-2); }
 .form-progress { font-weight: 700; color: var(--accent); }
 

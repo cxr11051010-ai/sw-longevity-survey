@@ -174,7 +174,7 @@ const App = (() => {
       btn.disabled = true;
       delete btn.dataset.src;
       btn.textContent = '↻ 同一户再录一位';
-      if (hint) hint.textContent = '点「新建访谈」选择要填的问卷：联合调查问卷（长寿老人本人）、村居环境A卷（村干部/知情人）、B表资料清单。一户有多位受访者时用「同一户再录一位」自动带入户编号与村组信息。';
+      if (hint) hint.textContent = '要填问卷点下方「问卷」：联合调查问卷（长寿老人本人）、村居环境A卷（村干部/知情人）、村居环境B表。「新建访谈」可自由记录文字与观察（自动附带GPS与时间）。一户有多位受访者时用「同一户再录一位」自动带入户编号与村组信息。';
       return;
     }
     const hh = (last.data && last.data.hhid) || '';
@@ -842,7 +842,6 @@ const App = (() => {
         `<span class="pick-ic" style="background:${(f.color || '#2E7D32')}22">${f.icon || '📋'}</span>`
         + '<span class="pick-body">'
         + `<span class="pick-name">${esc(f.title)}`
-        + (f.badge ? `<span class="pick-badge">${esc(f.badge)}</span>` : '')
         + '</span>'
         + `<span class="pick-desc">${esc(f.desc || '')}</span>`
         + `<span class="pick-meta">${esc(f.countLabel || '')} · ${f.sectionCount} 个部分</span>`
@@ -899,7 +898,7 @@ const App = (() => {
     if (!form) { toast('未找到该表单'); navigate('#/home'); return; }
     const editId = args[1] === 'edit' ? args[2] : null;
     const cloneId = args[1] === 'clone' ? args[2] : null;
-    $('#form-formtitle').textContent = form.title + '（' + form.version + '版）';
+    $('#form-formtitle').textContent = form.title;
 
     if (cloneId) {
       const src = await DB.records.get(cloneId);
@@ -1811,7 +1810,7 @@ const App = (() => {
       if (b.dataset.go) b.addEventListener('click', () => navigate(b.dataset.go));
     });
     // 访谈登记：新建访谈（弹出对象选择器）/ 同一户再录一位
-    $('#iv-new').addEventListener('click', () => openFormPicker());
+    $('#iv-new').addEventListener('click', () => navigate('#/note'));
     $('#pick-close').addEventListener('click', closeFormPicker);
     $('#pick-form').addEventListener('click', (e) => {
       if (e.target && e.target.id === 'pick-form') closeFormPicker();
@@ -1819,7 +1818,7 @@ const App = (() => {
     $('#iv-again').addEventListener('click', async () => {
       const id = $('#iv-again').dataset.src;
       const rec = id ? await DB.records.get(id) : null;
-      if (!rec) { toast('还没有访谈记录，先点「新建访谈」'); return; }
+      if (!rec) { toast('还没有问卷记录，先通过「问卷」入口完成一份'); return; }
       navigate(`#/form/${rec.formId || ACTIVE_FORM_ID}/clone/${rec.id}`);
     });
     $('#gps-refresh').addEventListener('click', retryGps);

@@ -142,7 +142,7 @@ function delay(ms) { return new Promise((r) => setTimeout(r, ms)); }
   console.log('\n=== 2. 注册表 ===');
   const list = window.listForms();
   t('共 3 张表单（旧表单已删除）', list.length === 3, 'got ' + list.length);
-  t('第1张 = 联合问卷（核心）', list[0].id === 'lianhe_202611' && list[0].badge === '核心');
+  t('第1张 = 联合问卷（无徽章）', list[0].id === 'lianhe_202611' && !list[0].badge);
   t('第2张 = A卷（配套）', list[1].id === 'envA_202611');
   t('第3张 = B表（配套）', list[2].id === 'envB_202611');
   t('旧表单已从 FORMS 删除', !window.FORMS.changshou_202607 && !window.FORMS.family_2026 && !window.FORMS.village_cadre_2026);

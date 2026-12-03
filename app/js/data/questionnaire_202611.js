@@ -1047,7 +1047,7 @@ const FORMS_202611 = {
    * ================================================================ */
   envB_202611: {
     id: 'envB_202611',
-    title: '村居环境调查·B表（资料清单）',
+    title: '村居环境调查·B表',
     version: '2026-11-27',
     icon: '📄',
     color: '#6A4FB0',
@@ -1147,7 +1147,6 @@ FORM_REGISTRY.push(
     id: 'lianhe_202611',
     order: 1,
     type: 'core',
-    badge: '核心',
     countLabel: '140题 · 约60分钟',
     desc: '面向长寿老人本人（2026-11 新版联合问卷）',
   },
@@ -1155,7 +1154,6 @@ FORM_REGISTRY.push(
     id: 'envA_202611',
     order: 2,
     type: 'supplement',
-    badge: '配套',
     countLabel: '41题 · 约40分钟',
     desc: '村居环境核心访谈（村干部/知情人）',
   },
@@ -1163,8 +1161,7 @@ FORM_REGISTRY.push(
     id: 'envB_202611',
     order: 3,
     type: 'supplement',
-    badge: '配套',
-    countLabel: '清单核对 · 约10分钟',
-    desc: 'B表资料补充清单跟踪（勾选已收到）',
+    countLabel: '资料核对 · 约10分钟',
+    desc: '村居环境资料补充跟踪（勾选已收到）',
   }
 );
