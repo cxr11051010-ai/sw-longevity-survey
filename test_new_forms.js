@@ -180,12 +180,12 @@ function delay(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
   const h01 = form.sections.find((s) => s.id === 'MH').questions.find((q) => q.id === 'H01');
   renderQs([h01], {});
-  t('H01 养老服务矩阵渲染 15 行', host.querySelectorAll('.mx-table tbody tr').length === 15, 'got ' + host.querySelectorAll('.mx-table tbody tr').length);
+  t('H01 养老服务矩阵渲染 8 行', host.querySelectorAll('.mx-table tbody tr').length === 8, 'got ' + host.querySelectorAll('.mx-table tbody tr').length);
   t('H01 每行 4 个选项列', host.querySelectorAll('.mx-table tbody tr')[0].querySelectorAll('.mx-cell').length === 4);
 
-  const d14 = form.sections.find((s) => s.id === 'MD').questions.find((q) => q.id === 'D14');
+  const d14 = form.sections.find((s) => s.id === 'MD').questions.find((q) => q.id === 'D11');
   renderQs([d14], {});
-  t('D14 情绪量表渲染 9 行 × 6 列', host.querySelectorAll('.mx-table tbody tr').length === 9 && host.querySelectorAll('.mx-table tbody tr')[0].querySelectorAll('.mx-cell').length === 6);
+  t('D11 情绪量表渲染 9 行 × 6 列', host.querySelectorAll('.mx-table tbody tr').length === 9 && host.querySelectorAll('.mx-table tbody tr')[0].querySelectorAll('.mx-cell').length === 6);
 
   console.log('\n=== 4. showIf 跳转逻辑 ===');
   const mfQs = form.sections.find((s) => s.id === 'MF').questions;
