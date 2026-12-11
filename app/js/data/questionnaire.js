@@ -77,7 +77,7 @@ function questionHasValue(q, values) {
   if (v === undefined || v === null || v === '') return false;
   if (q.type === 'multi') return Array.isArray(v) && v.length > 0;
   if (q.type === 'grid') return Array.isArray(v) && v.length > 0;
-  if (q.type === 'matrix' || q.type === 'matrixGrouped') return v && Object.keys(v).length > 0;
+  if (q.type === 'matrix' || q.type === 'matrixGrouped' || q.type === 'barows') return v && Object.keys(v).length > 0;
   if (q.type === 'textgroup') return v && Object.values(v).some((x) => x !== '' && x != null);
   return true;
 }

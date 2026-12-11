@@ -56,12 +56,37 @@ const Saver = (() => {
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
   }
 
+  /* iOS 网页端：<a download> 在 Safari 里能下，但在「添加到主屏幕」的独立窗口里
+     经常点了没反应，而现场真正要的是把 CSV 直接发到微信/存进「文件」。
+     系统分享面板同时解决这两件事，因此优先走它，失败再退回下载。 */
+  function isIOS() {
+    const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+    return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+
+  async function iosShare(filename, blob) {
+    if (!isIOS() || typeof navigator.share !== 'function' || typeof File !== 'function') return null;
+    const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
+    if (navigator.canShare && !navigator.canShare({ files: [file] })) return null;
+    try {
+      /* 注意：share() 必须在用户手势的同一个任务里调用，
+         这里前面不能有 await，否则 Safari 会报 NotAllowedError。 */
+      await navigator.share({ files: [file], title: filename });
+      return { ok: true, where: 'ios-share', message: '已通过分享面板导出' };
+    } catch (e) {
+      if (e && e.name === 'AbortError') return { ok: false, where: 'ios-share', message: '已取消导出' };
+      return null; /* 分享失败则退回下载 */
+    }
+  }
+
   /* 统一的保存入口。
      返回 { ok, where, message } —— 导出方据此给用户准确提示，
      而不是笼统的「导出成功」（旧代码在原生环境下就是谎报）。 */
   async function saveBlob(filename, blob) {
     const bridge = nativeBridge();
     if (!bridge) {
+      const shared = await iosShare(filename, blob);
+      if (shared) return shared;
       webDownload(filename, blob);
       return { ok: true, where: 'browser', message: '已下载到浏览器下载目录' };
     }

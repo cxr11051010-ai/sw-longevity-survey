@@ -126,6 +126,12 @@ const Exporter = (() => {
             (g.options || []).forEach((o, i) => rows.push([form.id, `Q${q.no}`, `${q.label}·${g.label}`, 'matrixGrouped', `组${gi + 1}代码${i + 1}`, o]));
           });
           rows.push([form.id, `Q${q.no}`, q.label, 'matrixGrouped', 'JSON对象', '{"行下标(0起)": [组1代码,组2代码,组3代码,组4代码]}']);
+        } else if (q.type === 'barows') {
+          (q.rows || []).forEach((row, ri) => {
+            const r = typeof row === 'string' ? { label: row, options: [] } : row;
+            (r.options || []).forEach((o, i) => rows.push([form.id, `Q${q.no}`, q.label, 'barows', `行${ri + 1}代码${i + 1}`, `${r.label}：${o}`]));
+          });
+          rows.push([form.id, `Q${q.no}`, q.label, 'barows', 'JSON对象', '{"行下标(0起)": 选项代码}']);
         } else if (q.type === 'textgroup') {
           (q.fields || []).forEach((f) => rows.push([form.id, `Q${q.no}`, q.label, 'textgroup', f.id, f.label]));
         } else {

@@ -161,6 +161,8 @@
           <h3 class="card-title">👤 调查员信息</h3>
           <div class="field"><label>姓名</label><input id="profile-interviewer" class="in-text" type="text" placeholder="用于问卷自动填入"></div>
           <div class="field"><label>单位/课题组</label><input id="profile-org" class="in-text" type="text" placeholder="选填"></div>
+          <div class="field"><label>常驻省（自治区）</label><input id="profile-province" class="in-text" type="text" placeholder="如：广西壮族自治区"></div>
+          <div class="field"><label>常驻市</label><input id="profile-city" class="in-text" type="text" placeholder="如：河池市"></div>
           <div class="field"><label>常驻县（市、区）</label><input id="profile-county" class="in-text" type="text" placeholder="如：巴马瑶族自治县"></div>
           <div class="field"><label>常驻乡镇（街道）</label><input id="profile-township" class="in-text" type="text"></div>
           <div class="field"><label>当前工作村（居委会）</label><input id="profile-village" class="in-text" type="text" placeholder="新记录将自动关联该地"></div>
@@ -207,6 +209,18 @@
             </ol>
             <p>免费配额每日足够野外使用；Key仅保存在本机。</p>
           </details>
+        </div>
+
+        <div class="card ios-tip" id="ios-tip-card">
+          <h3 class="card-title">📱 iPhone / iPad 使用方式</h3>
+          <div class="hint">网页版不用装 App，但要点两下才能像 App 一样用（全屏、不丢数据）：</div>
+          <ol>
+            <li>用 <b>Safari</b> 打开本页（微信里打开请点右上角「···」→「在浏览器打开」，微信内置浏览器存不了数据）；</li>
+            <li>点底部 <b>分享</b> 按钮 → <b>添加到主屏幕</b> → 添加；</li>
+            <li>以后从桌面图标进入，界面全屏、可以离线问答卷。</li>
+          </ol>
+          <div class="hint">导出数据（CSV / 完整备份）会弹系统分享面板，可直接发到微信或存进「文件」。<br>
+            提醒：不添加到主屏幕的话，iOS 会在约 7 天不访问后清掉本地数据，务必先装到桌面。</div>
         </div>
 
         <div class="card">
@@ -264,7 +278,7 @@
             <p>全部数据仅保存在本机浏览器数据库（IndexedDB）中，并已申请持久化存储，不会上传任何服务器（除非你主动配置同步地址）。坐标信息仅本地保存，符合个人信息保护要求。删除浏览器数据会清掉记录，请务必定期导出备份。</p>
           </details>
           <div class="divider"></div>
-          <div class="version">西南科考采集 v2.4.6 · 2026-12<br>问卷源：2026-11 联合调查问卷 · 村居环境A卷 · 村居环境B表</div>
+          <div class="version">西南科考采集 v2.4.8 · 2026-12<br>问卷源：2026-11 联合调查问卷 · 村居环境A卷 · 村居环境B表</div>
         </div>
       </section>
 

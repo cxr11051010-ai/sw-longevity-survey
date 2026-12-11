@@ -8,7 +8,7 @@ const App = (() => {
   const $$ = (sel) => [...document.querySelectorAll(sel)];
 
   const state = {
-    profile: { interviewer: '', org: '', county: '', township: '', village: '' },
+    profile: { interviewer: '', org: '', province: '', city: '', county: '', township: '', village: '' },
     serverUrl: '',
     mapInited: false,
     wizard: null,          // {formId, values, sectionIdx, recordId, isEdit}
@@ -56,6 +56,8 @@ const App = (() => {
     state.serverUrl = await DB.kv.get('serverUrl', '');
     $('#profile-interviewer').value = state.profile.interviewer || '';
     $('#profile-org').value = state.profile.org || '';
+    $('#profile-province').value = state.profile.province || '';
+    $('#profile-city').value = state.profile.city || '';
     $('#profile-county').value = state.profile.county || '';
     $('#profile-township').value = state.profile.township || '';
     $('#profile-village').value = state.profile.village || '';
@@ -66,6 +68,8 @@ const App = (() => {
     state.profile = {
       interviewer: $('#profile-interviewer').value.trim(),
       org: $('#profile-org').value.trim(),
+      province: $('#profile-province').value.trim(),
+      city: $('#profile-city').value.trim(),
       county: $('#profile-county').value.trim(),
       township: $('#profile-township').value.trim(),
       village: $('#profile-village').value.trim(),
@@ -949,6 +953,8 @@ const App = (() => {
     const form = formArg || ACTIVE_FORM;
     const p = state.profile;
     (form.meta || []).forEach((m) => {
+      if (m.defaultFrom === 'province' && p.province) values[m.id] = p.province;
+      if (m.defaultFrom === 'city' && p.city) values[m.id] = p.city;
       if (m.defaultFrom === 'county' && p.county) values[m.id] = p.county;
       if (m.defaultFrom === 'township' && p.township) values[m.id] = p.township;
       if (m.defaultFrom === 'village' && p.village) values[m.id] = p.village;
@@ -1959,6 +1965,10 @@ const App = (() => {
     booted = true;
     await loadProfile();
     bindEvents();
+    /* v2.4.8：iPhone/网页端的「添加到主屏幕」引导只对网页端有意义，
+       APK 里装着就是全屏应用，显示这张卡只会误导。 */
+    const iosTip = $('#ios-tip-card');
+    if (iosTip && window.Saver && window.Saver.isNative()) iosTip.style.display = 'none';
     window.addEventListener('hashchange', renderRoute);
     renderRoute();
     // v2.3：App 被系统杀掉 / 手机没电前先把轨迹落盘。

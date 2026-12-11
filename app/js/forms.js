@@ -1,7 +1,7 @@
 /* ============================================================
  * forms.js — 通用表单引擎（由 schema 驱动渲染）
  * 支持题型：radio / multi / text / textarea / number / month /
- *           date / select / rating / grid / matrix / matrixGrouped / textgroup
+ *           date / select / rating / grid / matrix / matrixGrouped / barows / textgroup
  * 特色：跳转逻辑(showIf)、"其他请注明"自动文本框、必填校验、
  *       题目附件拍照(attach，如画钟测验)、查看模式
  * ============================================================ */
@@ -100,6 +100,16 @@ const Forms = (() => {
         });
         return out.join('\n') || '（未作答）';
       }
+      /* 逐行独立选项（如 D09 日常生活活动：每行判级标准不同） */
+      case 'barows': {
+        const out = [];
+        (q.rows || []).forEach((row, i) => {
+          const r = barRow(row);
+          const pick = v && v[i];
+          if (pick) out.push(`${r.label}：${r.options[pick - 1] || pick}`);
+        });
+        return out.join('\n') || '（未作答）';
+      }
       case 'textgroup': {
         return (q.fields || []).map((f) => {
           const val = v && v[f.id];
@@ -107,6 +117,9 @@ const Forms = (() => {
         }).filter(Boolean).join('\n') || '（未填）';
       }
       default:
+        /* 旧记录可能残留与新题型不符的结构值（如表单改版后 grid→textarea），
+         * 统一降级为空串，避免把 [object Object] 显示给用户。 */
+        if (v && typeof v === 'object') return '';
         return String(v) + (q.unit ? ` ${q.unit}` : '');
     }
   }
@@ -152,6 +165,7 @@ const Forms = (() => {
         case 'grid': renderGrid(box, q, values, opts, mode); break;
         case 'matrix': renderMatrix(box, q, values, opts, mode); break;
         case 'matrixGrouped': renderMatrixGrouped(box, q, values, opts, mode); break;
+        case 'barows': renderBarRows(box, q, values, opts, mode); break;
       }
 
       /* —— 附件（如画钟照片） —— */
@@ -297,7 +311,10 @@ const Forms = (() => {
       else inp.type = 'text';
     }
     if (q.placeholder) inp.placeholder = q.placeholder;
-    inp.value = values[q.id] != null ? values[q.id] : '';
+    /* 表单改版后旧记录可能在此题存着 grid/matrix 结构值，直接塞进 input 会得到
+     * "[object Object]"，并在输入时把旧结构覆盖成垃圾字符串 —— 非标量一律忽略。 */
+    const raw = values[q.id];
+    inp.value = (raw == null || typeof raw === 'object') ? '' : raw;
     if (mode === 'edit') {
       inp.addEventListener('input', () => {
         values[q.id] = inp.value;
@@ -456,6 +473,46 @@ const Forms = (() => {
     scroller.appendChild(table);
     box.appendChild(scroller);
     box.appendChild(el('div', 'mx-legend', q.options.map((o, i) => `${i + 1}=${o}`).join('　')));
+  }
+
+  /* —— 逐行独立选项（v2.4.8） —— */
+  /**
+   * 用于「同一题内每行判级标准不同」的量表，典型是 D09 日常生活活动能力
+   * （洗澡/穿衣/上厕所每行 1-2-3 的含义都不一样），矩阵表头放同一套选项必然失真。
+   * rows: [{ label:'洗澡', options:['不需要帮助','某一部位需帮助','两个部位以上需帮助'] }]
+   * 取值：{ 行下标(0起): 选项代码(1起) }
+   */
+  function barRow(row) {
+    return typeof row === 'string' ? { label: row, options: [] } : row;
+  }
+
+  function renderBarRows(box, q, values, opts, mode) {
+    if (!values[q.id] || typeof values[q.id] !== 'object' || Array.isArray(values[q.id])) values[q.id] = {};
+    const val = values[q.id];
+    const wrap = el('div', 'bar-wrap');
+    (q.rows || []).forEach((row, ri) => {
+      const r = barRow(row);
+      const card = el('div', 'bar-row');
+      card.appendChild(el('div', 'bar-name', `${String(ri + 1).padStart(2, '0')} ${esc(r.label)}`));
+      const optsBox = el('div', 'bar-opts');
+      (r.options || []).forEach((o, oi) => {
+        const btn = el('button', 'bar-opt' + (val[ri] === oi + 1 ? ' sel' : ''), `<b>${oi + 1}</b>${esc(o)}`);
+        btn.type = 'button';
+        if (mode === 'edit') {
+          btn.addEventListener('click', () => {
+            /* 再点一次已选项 = 取消（现场改主意无需额外按钮） */
+            const next = val[ri] === oi + 1 ? null : oi + 1;
+            if (next) val[ri] = next; else delete val[ri];
+            opts.onChange(q.id, val);
+            optsBox.querySelectorAll('.bar-opt').forEach((b, bi) => b.classList.toggle('sel', val[ri] === bi + 1));
+          });
+        } else btn.disabled = true;
+        optsBox.appendChild(btn);
+      });
+      card.appendChild(optsBox);
+      wrap.appendChild(card);
+    });
+    box.appendChild(wrap);
   }
 
   /* —— 分组矩阵（如慢性病：每行4组选择） —— */
